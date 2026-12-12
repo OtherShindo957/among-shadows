@@ -26,49 +26,28 @@ const $ = (s) => document.querySelector(s),
     vision: [1, 0.75, 1.5, 2],
     cooldown: [20, 10, 15, 25, 30],
     tasks: [4, 2, 6, 8],
-    vote: [60, 30, 90, 120],
+    vote:[60,30,90,120],capacity:[15,4,5,6,7,8,9,10,11,12,13,14],discussion:[10,0,20,30,60],distance:[89,65,115],emergency:[15,0,30,45],anonymous:["Yes","No"],reveal:["No","Yes"],visual:["On","Off"],progress:["Live","Meetings","Hidden"],spectators:["Off","On"],
   },
-  rooms = [
-    "Engine",
-    "Bridge",
-    "Lab",
-    "Power",
-    "Mess",
-    "Comms",
-    "Cargo",
-    "Oxygen",
-    "Medbay",
-  ],
-  jobs = [
-    "Prime pump",
-    "Align dish",
-    "Sort samples",
-    "Connect grid",
-    "Scan pass",
-    "Tune radio",
-    "Sort crates",
-    "Purge filter",
-    "Test pulse",
-  ];
-const pos = (i) => ({
-    x: ((i % 3) - 1) * 480,
-    y: (Math.floor(i / 3) - 1) * 360,
-  }),
-  station = (i) => ({ x: pos(i).x + 88, y: pos(i).y - 48 }),
-  vent = (i) => ({ x: pos(i).x - 95, y: pos(i).y + 62 }),
-  dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-function floor(x, y, map) {
-  // Nearest grid centre gives the only possible room or corridor.
-  const col = Math.round(x / 480),
-    row = Math.round(y / 360);
-  if (Math.abs(col) > 1 || Math.abs(row) > 1) return false;
-  const u = Math.abs(x - col * 480),
-    v = Math.abs(y - row * 360);
-  return (
-    (u < 158 && v < 112) ||
-    (Math.abs(x) <= 480 && v < 46 && !(map === "Firefly" && row === 0)) ||
-    (Math.abs(y) <= 360 && u < 49 && !(map === "Drifter" && col === 0))
-  );
+  deckNames=["Engine","Bridge","Lab","Power","Mess","Comms","Cargo","Oxygen","Medbay","Security","Reactor","Dock","Nav","Archives","Gardens","Coolant","Radar","Workshop","Storage","Quarters","Vault","Hangar"];
+const rooms=[],coords=[],cells=new Map()
+let deck=""
+function setDeck(map){
+ if(deck===map)return
+ deck=map;cells.clear();coords.length=0
+ const rows={Kestrel:[".1C..","03B25","64A78",".9D.."],Firefly:["F1G2.","3.5.9","04678","B.A.D","C.EH."],Drifter:["C1A2G","03.5H","B4678","9.EDJ","FKIL."]}[map]
+ rows.forEach((row,y)=>[...row].forEach((ch,x)=>{
+ const i=parseInt(ch,36)
+ if(Number.isFinite(i)){cells.set((y-2)*10+x-2,i);coords[i]={x:(x-2)*480,y:(y-2)*360}}
+ }))
+ rooms.splice(0,rooms.length,...deckNames.slice(0,cells.size))
+}
+const pos=i=>coords[i],station=i=>({x:pos(i).x+88,y:pos(i).y-48}),vent=i=>({x:pos(i).x-95,y:pos(i).y+62}),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+setDeck("Kestrel")
+function floor(x,y,map){
+ const col=Math.round(x/480),row=Math.round(y/360),k=row*10+col
+ if(Math.abs(col)>2||Math.abs(row)>2||!cells.has(k))return false
+ const u=x-col*480,v=y-row*360
+ return Math.abs(u)<158&&Math.abs(v)<112||Math.abs(v)<46&&cells.has(k+Math.sign(u))||Math.abs(u)<49&&cells.has(k+10*Math.sign(v))
 }
 function berth(i) {
   return {
@@ -115,17 +94,17 @@ const btn = (label, fn, c = "") =>
     String(t).replace(/[&<>"]/g, (a) => "&#" + a.charCodeAt(0) + ";");
 let beat = 0,
   nextBeat = 0;
-function tone(f, delay, length, volume, type = "sine") {
+function tone(f, delay, length, volume, type = "sine", pan=0) {
   if (!audio || muted) return;
-  const at = audio.currentTime + delay,
+  if(!(length>=.7?prefs.music:prefs.effects))return;const at = audio.currentTime + delay,
     o = audio.createOscillator(),
     g = audio.createGain();
   o.type = type;
   o.frequency.value = f;
   o.connect(g);
-  g.connect(audio.destination);
+  if(pan&&audio.createStereoPanner){let spatial=audio.createStereoPanner();spatial.pan.value=pan;g.connect(spatial);spatial.connect(audio.destination)}else g.connect(audio.destination);
   g.gain.setValueAtTime(0, at);
-  g.gain.linearRampToValueAtTime(volume, at + 0.015);
+  g.gain.linearRampToValueAtTime(volume*(length>=.7?prefs.music:prefs.effects), at + 0.015);
   g.gain.exponentialRampToValueAtTime(0.0001, at + length);
   o.start(at);
   o.stop(at + length + 0.02);
@@ -139,7 +118,7 @@ setInterval(() => {
     now = audio.currentTime;
   if (now < nextBeat) return;
   nextBeat = now + (active ? 0.34 : 0.26);
-  const bass = [45, 41, 48, 43][(beat >> 3) % 4],
+  const bass = (view==="lobby"?[48,43,45,41]:active?[33,32,36,31]:[45,41,48,43])[(beat >> 3) % 4],
     hz = (m) => 440 * 2 ** ((m - 69) / 12);
   if (beat % 4 === 0) tone(hz(bass), 0, 1.65, 0.055);
   if (!active || beat % 2 === 0)
@@ -151,17 +130,22 @@ setInterval(() => {
       "triangle",
     );
   if (player?.walk && !player.dead && ["play", "lobby"].includes(view))
-    tone(85 + (beat % 2) * 21, 0, 0.081, 0.048);
+    tone((view==="play"&&rooms.some((_,i)=>inRoom(player,i))?85:138) + (beat % 2)*21,0,.081,.048)
+  if(active){
+    if(beat%4===0)tone(55,0,1.3,.012)
+    let nearby=s.players.find(q=>q.id!==me&&q.walk&&!q.hidden&&!q.dead&&dist(q,player)<280)
+    if(nearby)tone(116,0,.09,.024,"triangle",(nearby.x-player.x)/300)
+  }
   beat++;
 }, 40);
 function beep(f = 500) {
-  if (muted || !audio) return;
+  if (muted || !audio||!prefs.effects) return;
   let o = audio.createOscillator(),
     g = audio.createGain();
   o.frequency.value = f;
   o.connect(g);
   g.connect(audio.destination);
-  g.gain.value = 0.07;
+  g.gain.value = 0.07*prefs.effects;
   g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.26);
   o.start();
   o.stop(audio.currentTime + 0.28);
@@ -203,7 +187,7 @@ function note(t) {
 }
 modal.onclose = () => (opened = -1);
 function home() {
-  ui.innerHTML = `<section id=home><h1>AMONG<span>SHADOWS</span></h1><div class=stack><div class=row><input id=nick maxlength=14 placeholder="Pilot name" aria-label="Pilot name" value="${esc(profile.name)}">${btn("Suit up", "suit()")}</div>${btn("Host game", "setup()", "hot")}${btn("Find public game", "browse()", "mint")}${btn("Join with code", "join()")}</div></section><footer>V 0.1.1 &nbsp; / &nbsp; ONLINE MULTIPLAYER</footer>`;
+  ui.innerHTML = `<section id=home><h1>AMONG<span>SHADOWS</span></h1><div class=stack><div class=row><input id=nick maxlength=14 placeholder="Pilot name" aria-label="Pilot name" value="${esc(profile.name)}">${btn("Suit up", "suit()")}</div>${btn("Host game", "setup()", "hot")}${btn("Find public game", "browse()", "mint")}${btn("Join with code", "join()")}</div></section><footer>V 0.2 &nbsp; / &nbsp; ONLINE MULTIPLAYER</footer>`;
   $("#nick").oninput = (e) => {
     profile.name = e.target.value;
     save();
@@ -254,15 +238,15 @@ function suit() {
             "</select></label>",
         )
         .join("") +
-      btn("Done", "modal.close()", "mint"),
+      btn("Done", "if(view==='lobby')send('suit',profile);modal.close()", "mint"),
   );
   save();
   pilot($("#look").getContext("2d"), 75, 77, 1.45, profile, 0);
 }
-function setup() {
+function setup(edit=false) {
   pop(
     "Host game",
-    "<label>Room<select id=privacy><option>Private</option><option>Public</option></select></label>" +
+    "<input id=shipname maxlength=22 placeholder=Ship-name><label>Room<select id=privacy><option>Private</option><option>Public</option></select></label>" +
       Object.entries(opts)
         .map(
           ([k, v]) =>
@@ -277,9 +261,10 @@ function setup() {
         .join("") +
       "<div class=row>" +
       closeBtn +
-      btn("Create", "create()", "hot") +
+      btn(edit?"Apply":"Create",edit?"saveSettings()":"create()","hot") +
       "</div>",
   );
+ if(edit){for(let k in opts)$("#"+k).value=s.settings[k];$("#privacy").selectedIndex=+s.pub;$("#shipname").value=s.title}
 }
 function join() {
   pop(
@@ -294,7 +279,7 @@ function join() {
   };
 }
 function leave() {
-  location.href = location.href.split("#")[0];
+  quitting=true; if(host)handoff(null,true);else link?.send({a:"quit"}); location.href = location.href.split("#")[0];
   location.reload();
 }
 function waiting(t) {
@@ -311,7 +296,7 @@ function fail(t) {
 modal.oncancel = (e) => {
   if (code && !s) e.preventDefault();
 };
-const prefix = "as957-v1-",
+const prefix = "as957-v2-",
   net = (id, relay = false) => {
     // Use an explicit guest ID so joining does not need a separate HTTP ID request.
     const options = window.PEER_OPTIONS || {};
@@ -391,16 +376,16 @@ const localBus =
 function create() {
   let settings = {};
   for (let k in opts) settings[k] = opts[k][$("#" + k).selectedIndex];
-  let pub = $("#privacy").selectedIndex;
+  if(settings.capacity<=2*settings.traitors)return alert("Raise capacity for that many impostors.");let pub=!!$("#privacy").selectedIndex,title=$("#shipname").value.trim()||"Night shift";setDeck(settings.map)
   host = true;
   code = Array.from(
     { length: 6 },
     () => "ABCDEFGHJKLMNPQRSTUVWXYZ"[rand(24)],
   ).join("");
   waiting("Opening " + code);
-  peer = net(prefix + code);
+  leader=me=0;
   world = {
-    settings,
+    settings,leader:0,pub,title,ban:[],logs:[],round:0,
     phase: "lobby",
     players: [],
     log: [],
@@ -409,24 +394,34 @@ function create() {
     reason: "",
     until: 0,
   };
-  peer.on("open", () => {
-    if (world.players.length) return;
-    add(0, profile);
-    if (pub) advertise(0);
-  });
-  peer.on("error", (e) => (s ? note(e.type) : fail(e.type)));
+  bindRoom(false)
+}
+function bindRoom(restore){
+ const node=peer=net(prefix+code)
+ node.on("open",()=>{
+ if(peer!==node||host&&world?.players.length)return
+ host=true;recovering=false
+ if(restore)restoreRoom()
+ else add(0,{...profile,ticket})
+ if(world.pub)advertise(0)
+ })
+ node.on("error",e=>{
+ if(node!==peer)return
+ if(restore&&!host){peer=null;node.destroy();retryRoom();return}
+ if(s)note(e.type);else fail(e.type)
+ })
   peer.on("connection", accept);
   if (localBus)
     localBus.onmessage = ({ data }) => {
-      if (!world.players.length) return;
+      if (!host||!world?.players.length) return;
       if (
         data === "list" &&
-        pub &&
+        world.pub &&
         world.phase === "lobby" &&
-        world.players.length < 15
+        world.players.length < world.settings.capacity
       )
         localBus.postMessage({
-          code,
+          code,title:world.title,limit:world.settings.capacity,
           count: world.players.length,
           map: world.settings.map,
         });
@@ -439,29 +434,30 @@ function create() {
     let id = ++seq,
       last = 0;
     c.on("data", (m) => {
-      if (!m || typeof m !== "object") return;
+      if (!host||!m || typeof m !== "object") return;
       if (m.a === "hello" && !clients[id]) {
-        if (world.phase !== "lobby" || world.players.length >= 15) {
-          c.send({ error: "Room full or already playing" });
-          return;
+        const v=m.v||{}
+        if(typeof v.ticket!=="string"||world.ban.includes(v.ticket))return c.send({error:"Access denied"})
+        const old=world.players.find(p=>p.ticket===v.ticket)
+        if(old&&old.id!==leader){
+         id=old.id;let stale=clients[id];clients[id]=c;stale?.close();old.offline=0;old.last=Date.now();sync();return
         }
-        clients[id] = c;
-        add(id, m.v || {});
-        return;
+        if(old||world.countdown||world.players.length>=world.settings.capacity||world.phase!=="lobby"&&world.settings.spectators!=="On")return c.send({error:"Room full or already playing"})
+        clients[id]=c;add(id,v);return
       }
-      if (!clients[id]) return;
-      if (m.a !== "move") {
-        if (Date.now() - last < 12) return;
-        last = Date.now();
-      }
-      act(id, m.a, m.v);
-    });
-    c.on("close", () => {
-      if (!clients[id]) return;
-      delete clients[id];
-      world.players = world.players.filter((p) => p.id !== id);
-      check();
-      sync();
+      if(clients[id]!==c)return
+      const user=world.players.find(p=>p.id===id)
+      if(!user)return
+      user.last=Date.now()
+      if(m.a==="ping"){c.send({pong:m.v});return}
+      if(m.a==="quit"){drop(id);return}
+      if(m.a!=="move"&&Date.now()-last<12)return
+      if(m.a!=="move")last=Date.now()
+      act(id,m.a,m.v)
+    })
+    c.on("close",()=>{
+      if(clients[id]!==c||!host)return
+      delete clients[id];reserve(id)
     });
   }
 }
@@ -472,14 +468,14 @@ function advertise(i) {
   }
   listing = net(prefix + "slot" + i);
   listing.on("error", (e) => {
-    if (e.type === "unavailable-id") advertise(i + 1);
+    if (!host||!world.pub)return; if (e.type === "unavailable-id") advertise(i + 1);
     else note("Listing offline. Share the code.");
   });
   listing.on("open", () => note("Listed in public games"));
   listing.on("connection", (c) =>
     c.on("open", () => {
-      if (world.phase === "lobby" && world.players.length < 15)
-        c.send({ code, count: world.players.length, map: world.settings.map });
+      if (world.pub && world.phase === "lobby" && world.players.length < world.settings.capacity)
+        c.send({ code,title:world.title,limit:world.settings.capacity, count: world.players.length, map: world.settings.map });
       setTimeout(() => c.close(), 800);
     }),
   );
@@ -487,7 +483,7 @@ function advertise(i) {
 function browse() {
   pop(
     "Public games",
-    "<div id=ships>Searching…</div><p></p>" +
+    "<input placeholder=Filter-ships oninput=filterShips(this.value)><div id=ships>Searching…</div><p></p>" +
       closeBtn +
       btn("Refresh", "browse()", "mint"),
   );
@@ -504,7 +500,7 @@ function browse() {
     target.innerHTML +=
       "<p>" +
       btn(
-        esc(m.map) + " · " + esc(m.count) + "/15 · " + m.code,
+        esc(m.title)+" · "+esc(m.map) + " · " + esc(m.count) + "/"+esc(m.limit)+" · " + m.code,
         "connect('" + m.code + "')",
       ) +
       "</p>";
@@ -536,20 +532,20 @@ function connect(pin) {
     $("#pin").value = "";
     return;
   }
-  waiting("Joining " + code);
+  if(!recovering)waiting("Joining " + code);
   if (localBus) {
     const id = crypto.randomUUID(),
       channel = tabLink(id);
     channel.on("open", () => {
-      if (link) return;
+      if (link||host||quitting) return;
       link = channel;
       channel.on("data", receive);
-      channel.on("close", () => fail("The host left the room."));
-      send("hello", profile);
+      channel.on("close",()=>{if(link===channel)recover()});
+      send("hello",{...profile,ticket});
     });
     localBus.postMessage({ join: code, id });
     setTimeout(() => {
-      if (!link) {
+      if (!link&&!host&&!quitting) {
         channel.close();
         connectRemote();
       }
@@ -564,6 +560,7 @@ function connectRemote(relay = false) {
     peer = null;
     link = null;
     node.destroy();
+    if(recovering){retryRoom();return}
     if (relay) {
       fail(
         "Unable to reach this ship. Check the room code and try another network. " +
@@ -588,7 +585,7 @@ function connectRemote(relay = false) {
       serialization: "json",
     }));
     channel.on("open", () => {
-      if (channel === link) send("hello", profile);
+      if (channel === link) send("hello",{...profile,ticket});
     });
     channel.on("data", (m) => {
       if (channel !== link || !code) return;
@@ -599,7 +596,7 @@ function connectRemote(relay = false) {
     channel.on("error", () => retry("Channel failed."));
     channel.on("close", () => {
       if (channel !== link) return;
-      if (established) fail("The host left the room.");
+      if (established) recover();
       else retry("Channel closed.");
     });
   });
@@ -615,7 +612,7 @@ function add(id, v) {
       .slice(0, 14) || "Pilot " + (id + 1);
   while (list.some((p) => p.name === name)) name += "*";
   list.push({
-    id,
+    id,ticket:v.ticket,last:Date.now(),prepared:false,spectator:world.phase!=="lobby",dead:world.phase!=="lobby",
     name,
     color,
     hat: +v.hat || 0,
@@ -627,17 +624,18 @@ function add(id, v) {
   sync();
 }
 function send(a, v) {
-  if (host) act(0, a, v);
+  if(recovering&&a!=="hello")return;if (host) act(leader, a, v);
   else link?.send({ a, v });
 }
 const alive = () => world.players.filter((p) => !p.dead);
 function sync() {
   let w = world,
-    crew = w.players.filter((p) => !p.bad),
+    crew = w.players.filter((p) => !p.bad&&!p.spectator),
     total = crew.length * w.settings.tasks;
   for (let self of w.players) {
+    if(self.offline)continue
     let msg = {
-      ...w,
+      ...w,ban:undefined,logs:undefined,backups:standbys(),
       bodies: w.bodies.filter((b) => self.dead || visible(self, b, w)),
       now: Date.now(),
       me: self.id,
@@ -645,9 +643,9 @@ function sync() {
       done: total - crew.reduce((n, p) => n + p.tasks.length, 0),
       players: w.players.map((p) =>
         p === self
-          ? p
-          : {
-              id: p.id,
+          ? {...p,ticket:undefined}
+          : {rematch:p.rematch,prepared:p.prepared,offline:p.offline,spectator:p.spectator,
+              id: p.id,glow:p.glow,
               name: p.name,
               hat: p.hat,
               pet: p.pet,
@@ -665,7 +663,7 @@ function sync() {
             },
       ),
     };
-    if (self.id) {
+    enrich(msg,self);if (self.id!==leader) {
       const c = clients[self.id];
       if (
         c &&
@@ -673,7 +671,7 @@ function sync() {
           !c.dataChannel ||
           c.dataChannel.bufferedAmount < 65536)
       )
-        c.send(msg);
+        transmit(c,msg);
     } else receive(structuredClone(msg));
   }
 }
@@ -687,8 +685,8 @@ function resetPositions() {
   world.players.forEach((p, i) => {
     let a = (i * 6.28) / world.players.length;
     Object.assign(p, {
-      x: Math.cos(a) * 65,
-      y: Math.sin(a) * 56,
+      x: pos(4).x+Math.cos(a) * 65,
+      y: pos(4).y+Math.sin(a) * 56,
       dx: 0,
       dy: 0,
       walk: false,
@@ -703,7 +701,7 @@ function resetPositions() {
     alarm: null,
     log: [],
     until: 0,
-    sabotage: Date.now() + 12000,
+    sabotage: Date.now() + 12000,emergencyAt:Date.now()+(world.settings.emergency||0)*1000,repairs:[],lock:null,
   });
 }
 function check() {
@@ -716,8 +714,8 @@ function check() {
       ? "Impostors win · crew outnumbered"
       : w.players.every((p) => p.bad || !p.tasks.length)
         ? "Crew wins · all jobs done"
-        : w.alarm === 7 && Date.now() >= w.until
-          ? "Impostors win · oxygen lost"
+        : [7,10].includes(w.alarm) && Date.now() >= w.until
+          ? w.alarm===7?"Impostors win · oxygen lost":"Impostors win · reactor failure"
           : "";
   if (result) {
     w.phase = "end";
@@ -733,10 +731,11 @@ function verdict() {
     victim = alive().find(
       (p) => p.id === ranks[0]?.[0] && ranks[0][1] !== ranks[1]?.[1],
     );
+  for(let p of alive())if(w.players.some(q=>q.bad&&q.id===p.vote))p.correct++
   if (victim) victim.dead = true;
   Object.assign(w, {
     phase: "verdict",
-    reason: victim ? victim.name + " was ejected." : "Nobody was ejected.",
+    reason: victim ? victim.name + " was ejected."+(w.settings.reveal==="Yes"?(victim.bad?" Impostor.":" Crew."):"") : "Nobody was ejected.",
     ejected: victim?.id,
     until: Date.now() + 4000,
   });
@@ -745,7 +744,8 @@ function act(id, a, v) {
   let w = world,
     p = w.players.find((p) => p.id === id),
     now = Date.now();
-  if (!p) return;
+  if (!p||p.offline) return;
+  if(extraAction(p,a,v))return;
   if (
     a === "chat" &&
     (w.phase === "lobby" || (w.phase === "meeting" && !p.dead)) &&
@@ -757,29 +757,29 @@ function act(id, a, v) {
     w.log.push(p.name + " · " + v.slice(0, 130));
     w.log = w.log.slice(-40);
   }
-  if (w.phase === "end" && !id && a === "again") {
+  if (w.phase === "end" && id===leader && a === "again") {
     w.phase = "lobby";
-    w.log = [];
+    w.log = [];w.alarm=null;w.lock=null;w.bodies=[];
     w.players.forEach((p, i) =>
-      Object.assign(p, { ...berth(i), bad: false, dead: false, tasks: [] }),
+      Object.assign(p, { ...berth(i),prepared:false,rematch:false,spectator:false,bad: false, dead: false, tasks: [] }),
     );
   }
   if (
     w.phase === "lobby" &&
-    !id &&
-    a === "start" &&
+    id===leader &&
+    a === "launch" &&
     w.players.length >= Math.max(4, 2 * w.settings.traitors + 1)
   ) {
-    let pool = [...w.players];
+    w.round++;w.countdown=0;w.logs=[];w.seed=rand(25);let pool = [...w.players];
     for (let p of pool) {
       let ar = rooms.map((_, i) => i);
       Object.assign(p, {
         bad: false,
         dead: false,
-        calls: 1,
+        calls: 1,correct:0,kills:0,prepared:false,
         tasks: Array.from(
           { length: w.settings.tasks },
-          () => ar.splice(rand(ar.length), 1)[0],
+          (_,j) => ar.splice(j?rand(ar.length):w.seed%ar.length, 1)[0],
         ),
       });
     }
@@ -790,14 +790,14 @@ function act(id, a, v) {
     w.until = now + 4000;
   } else if (
     w.phase === "meeting" &&
-    a === "vote" &&
+    a === "vote" &&now>=w.discuss &&
     !p.dead &&
     p.vote == null &&
     (v === -1 || alive().some((q) => q.id === v))
   )
     p.vote = v;
   else if (w.phase === "play" || w.phase === "lobby") {
-    if (a === "move") {
+    if(a==="move"){
       if (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite)) {
         let d = Math.max(1, Math.hypot(...v));
         p.dx = v[0] / d;
@@ -814,42 +814,28 @@ function act(id, a, v) {
         dist(p, b) < 89 && (p.dead || sight(p, b, w.settings.map)),
       idx = rooms.findIndex((_, i) => near(station(i))),
       grate = rooms.findIndex((_, i) => near(vent(i)));
-    if (a === "job" && idx >= 0 && idx === v && !p.bad)
-      p.tasks = p.tasks.filter((i) => i !== v);
+    if(a==="job"&&idx===v&&!p.bad&&p.tasks.includes(v)){p.tasks=p.tasks.filter(i=>i!==v);if(w.settings.visual==="On")p.glow=now+1400}
     if (!p.dead) {
       if (a === "vent" && p.bad && grate >= 0) {
-        if (p.inside && Number.isInteger(v) && v >= 0 && v < 9)
+        if (p.inside && Number.isInteger(v) && v >= 0 && v < rooms.length&&ventTargets(grate).includes(v))
           Object.assign(p, vent(v));
         p.inside = !p.inside;
       } else if (!p.inside) {
         if (a === "kill" && p.bad && now >= p.ready) {
           let q = alive().find(
-            (q) => !q.bad && near(q) && !q.inside && visible(p, q, w),
+            (q) => !q.bad && dist(p,q)<w.settings.distance && !q.inside && visible(p, q, w),
           );
           if (q) {
-            q.dead = true;
+            q.dead = true;p.kills++;
             w.bodies.push({ x: q.x, y: q.y, color: q.color });
             p.ready = now + w.settings.cooldown * 1000;
           }
         }
-        if (
-          a === "alarm" &&
-          p.bad &&
-          w.alarm == null &&
-          now >= w.sabotage &&
-          [3, 7].includes(v)
-        ) {
-          w.alarm = v;
-          w.until = now + 45000;
-        }
-        if (a === "fix" && idx === w.alarm) {
-          w.alarm = null;
-          w.sabotage = now + 25000;
-        }
+        sabotage(p,a,v,idx)
         let report = w.bodies.some(near);
         if (
           (a === "report" && report) ||
-          (a === "call" && p.calls && near(pos(4)) && w.alarm == null)
+          (a === "call" && p.calls && now>=w.emergencyAt && near(pos(4)) && w.alarm == null)
         ) {
           if (a === "call") p.calls--;
           Object.assign(w, {
@@ -859,7 +845,7 @@ function act(id, a, v) {
               (a === "call" ? " called a meeting" : " reported a body"),
             log: [],
             alarm: null,
-            until: now + w.settings.vote * 1000,
+            discuss:now+w.settings.discussion*1000,until: now + (w.settings.vote+w.settings.discussion)*1000,
           });
         }
       }
@@ -870,10 +856,10 @@ function act(id, a, v) {
 }
 let lastSnapshot = 0;
 setInterval(() => {
-  if (!host || !s) return;
+  if (!host || !s||!world) return;
   let w = world,
     n = Date.now();
-  if (w.phase === "intro" && n >= w.until) {
+  if(maintain(w,n))return; if (w.phase === "intro" && n >= w.until) {
     resetPositions();
     check();
     sync();
@@ -891,7 +877,9 @@ setInterval(() => {
     let dirty = false;
     const lobby = w.phase === "lobby";
     for (let p of w.players) {
-      let step = 9 * w.settings.speed;
+      if(p.offline||p.spectator)continue
+      if(p.inside)p.ready+=50
+      let step = 9 * w.settings.speed*(w.alarm===9?.55:1);
       if (p.walk) dirty = true;
       p.walk = !p.inside && n - p.moved < 500 && !!(p.dx || p.dy);
       if (!p.walk) continue;
@@ -904,9 +892,9 @@ setInterval(() => {
         p.y = Math.max(-105, Math.min(135, y));
         continue;
       }
-      if (floor(x, p.y, w.settings.map) || (p.dead && Math.abs(x) < 650))
+      if(!p.dead&&w.lock!=null&&inRoom(p,w.lock)!==inRoom({x,y},w.lock))continue;recordRoom(p);if (floor(x, p.y, w.settings.map) || (p.dead && Math.abs(x) < 1130))
         p.x = x;
-      if (floor(p.x, y, w.settings.map) || (p.dead && Math.abs(y) < 480))
+      if (floor(p.x, y, w.settings.map) || (p.dead && Math.abs(y) < 840))
         p.y = y;
     }
     if (!lobby) check();
@@ -924,7 +912,8 @@ function remaining(t) {
   return Math.max(0, Math.ceil((t - Date.now() - offset) / 1000));
 }
 function receive(m) {
-  if (m.error) return fail(m.error);
+  if(m.delta){m={...s,...m};delete m.delta}
+  if(networkPacket(m))return;setDeck(m.settings.map);
   let changed = view !== m.phase,
     old = player;
   if (!changed && view === "play") {
@@ -936,7 +925,7 @@ function receive(m) {
   s = m;
   me = s.me;
   player = s.players.find((p) => p.id === me);
-  offset = m.now - Date.now();
+  offset = m.now - Date.now();observe(changed);
   if (changed) {
     modal.close();
     view = s.phase;
@@ -955,7 +944,7 @@ function receive(m) {
     );
   }
   if (view === "lobby") {
-    let key = JSON.stringify([s.players.map((p) => p.id), s.log]);
+    let key = JSON.stringify([s.players.map(p=>[p.id,p.prepared,p.offline]),s.log,s.settings,s.title,s.pub,s.countdown,leader]);
     if (!changed && lobbyKey === key) return;
     lobbyKey = key;
   }
@@ -970,7 +959,7 @@ function receive(m) {
       modal.close();
       beep(100);
     }
-    if (old?.inside && !player.inside) modal.close();
+    if (old?.inside && !player.inside) modal.close();if(old?.inside!==player.inside)chime([148,93]);
     hud();
     return;
   }
@@ -981,7 +970,7 @@ function receive(m) {
           '<button style="border-color:' +
           colors[q.color] +
           '" ' +
-          (view === "meeting" && !p.dead && !q.dead && p.vote == null
+          (view === "meeting" && !p.dead && !q.dead && p.vote == null && !remaining(s.discuss)
             ? "onclick=\"send('vote'," + q.id + ')"'
             : "disabled") +
           ">" +
@@ -990,7 +979,7 @@ function receive(m) {
             ? " †"
             : q.vote != null
               ? " ✓"
-              : q.id === 0 && view === "lobby"
+              : q.id === leader && view === "lobby"
                 ? " ★"
                 : "") +
           "</button>",
@@ -1017,13 +1006,14 @@ function receive(m) {
           : p.vote != null
             ? "Vote recorded"
             : "Select a pilot to vote")
-      : s.settings.map +
+      : esc(s.title)+" · "+s.settings.map +
         " · " +
         s.players.length +
-        "/15 · " +
+        "/"+s.settings.capacity+" · " +
         s.settings.traitors +
         " impostor(s)";
     $("#list").innerHTML = roster;
+    if(meeting&&s.ballots)Array.from($("#list").children).forEach((b,i)=>{let vote=s.ballots[i];if(vote!=null)b.textContent+=" → "+(s.players.find(p=>p.id===vote)?.name||"Skip")});if(!meeting)lobbyBar();
     $("#log").innerHTML = s.log.map(esc).join("<br>");
     $("#log").scrollTop = 99999;
     if (!meeting && s.log.length && !$(".talking"))
@@ -1035,13 +1025,8 @@ function receive(m) {
       (meeting
         ? p.dead || p.vote != null
           ? ""
-          : btn("Skip", "send('vote',-1)", "hot")
-        : btn("Copy link", "invite()") +
-          (host
-            ? s.players.length >= min
-              ? btn("Start", "send('start')", "mint")
-              : "<span>Need " + min + " pilots</span>"
-            : ""));
+          : remaining(s.discuss)?"Discuss":btn("Skip", "send('vote',-1)", "hot")
+        : lobbyControls(min));
   } else {
     let intro = view === "intro",
       end = view === "end";
@@ -1068,7 +1053,7 @@ function receive(m) {
       (end
         ? "<p></p>" +
           btn("Leave", "leave()") +
-          (host ? btn("Play again", "send('again')", "mint") : "")
+          (host ? btn("Play again", "send('again')", "mint") : btn("Rematch · "+s.players.filter(p=>p.rematch).length,"send('rematch')","mint"))
         : "<p id=count></p>") +
       "</section>";
   }
@@ -1091,30 +1076,16 @@ function hud() {
     i = rooms.findIndex((_, i) => near(station(i))),
     g = rooms.findIndex((_, i) => near(vent(i))),
     a = btn("Map", "mapView()");
-  let line =
-    (p.dead ? "Ghost · " : "") +
-    (p.bad ? "Impostor" : "Crew") +
-    " · " +
-    s.done +
-    "/" +
-    s.total +
-    " jobs<br>" +
-    (p.bad ? "" : p.tasks.map((j) => rooms[j]).join(" · ")) +
-    (s.alarm == null
-      ? ""
-      : "<br>⚠ Fix " +
-        rooms[s.alarm] +
-        (s.alarm === 7 ? " · " + remaining(s.until) + "s" : ""));
-  update($("#hud"), line);
+  update($("#hud"),taskLine(p));
   if (p.inside)
     a = btn("Travel", "vents()", "mint") + btn("Exit", "send('vent')");
   else {
     if (!p.bad && p.tasks.includes(i)) a += btn("Use", "job(" + i + ")", "hot");
     if (!p.dead) {
-      if (i === s.alarm) a += btn("Repair", "send('fix')", "hot");
+      if (repairHere(i)) a += btn("Repair", "send('fix')", "hot");
       if (s.bodies.some(near)) a += btn("Report", "send('report')", "red");
       else if (near(pos(4)) && p.calls && s.alarm == null)
-        a += btn("Meeting", "callMeeting()");
+        a += remaining(s.emergencyAt)?"<button disabled>Meet "+remaining(s.emergencyAt)+"</button>":btn("Meeting", "callMeeting()");
       if (p.bad) {
         if (g >= 0) a += btn("Vent", "send('vent')", "mint");
         let cd = remaining(p.ready),
@@ -1129,146 +1100,12 @@ function hud() {
       }
     }
   }
-  update($("#actions"), a);
-}
-function mapView() {
-  pop(
-    s.settings.map,
-    "<div class=grid>" +
-      rooms
-        .map(
-          (r, i) =>
-            '<button class="' +
-            (i === s.alarm
-              ? "red"
-              : !player.bad && player.tasks.includes(i)
-                ? "hot"
-                : "") +
-            '">' +
-            r +
-            (dist(player, pos(i)) < 180 ? " ●" : "") +
-            "</button>",
-        )
-        .join("") +
-      "</div><p>● Your room · Gold marks tasks · Red marks alarms</p>" +
-      closeBtn,
-  );
-}
-function vents() {
-  pop(
-    "Travel to",
-    "<div class=grid>" +
-      rooms
-        .map((r, i) => btn(r, "send('vent'," + i + ");modal.close()"))
-        .join("") +
-      "</div>" +
-      closeBtn,
-  );
+  update($("#actions"),p.spectator?btn("Watch","watchNext()")+btn("Leave","leave()"):a);
 }
 function callMeeting() {
   pop(
     "Call a meeting?",
     closeBtn + btn("Call", "send('call');modal.close()", "red"),
-  );
-}
-function alarm() {
-  pop(
-    "Sabotage",
-    btn("Lights", "send('alarm',3);modal.close()") +
-      btn("Oxygen", "send('alarm',7);modal.close()", "red") +
-      closeBtn,
-  );
-}
-function job(i) {
-  opened = i;
-  function finish() {
-    send("job", i);
-    modal.close();
-    beep(920);
-  }
-  if (i === 1 || i === 5 || i === 8) {
-    let target = 20 + rand(60);
-    pop(
-      jobs[i],
-      "<p>Move the signal to " +
-        target +
-        " MHz</p><input type=range value=0 min=0 max=100><h2>0 MHz</h2>" +
-        closeBtn +
-        "<button class=mint disabled>Lock signal</button>",
-    );
-    let lock = modal.querySelector(".mint");
-    modal.querySelector("input").oninput = (e) => {
-      let x = +e.target.value;
-      modal.querySelectorAll("h2")[1].textContent = x + " MHz";
-      lock.disabled = Math.abs(x - target) > 1;
-    };
-    lock.onclick = finish;
-    return;
-  }
-  if (i === 0 || i === 4 || i === 7) {
-    pop(
-      jobs[i],
-      '<p>Hold until the meter fills.</p><progress max=100 value=0></progress><p></p><button class=hot style="touch-action:none">Hold to run</button> ' +
-        closeBtn,
-    );
-    let hold = modal.querySelector(".hot"),
-      meter = modal.querySelector("progress"),
-      taskTimer;
-    hold.onpointerdown = (e) => {
-      hold.setPointerCapture(e.pointerId);
-      clearInterval(taskTimer);
-      taskTimer = setInterval(() => {
-        if (!modal.open || !hold.isConnected) {
-          clearInterval(taskTimer);
-          return;
-        }
-        meter.value += 2;
-        if (meter.value >= 100) {
-          clearInterval(taskTimer);
-          finish();
-        }
-      }, 50);
-    };
-    hold.onlostpointercapture = () => {
-      clearInterval(taskTimer);
-      meter.value = 0;
-    };
-    return;
-  }
-  let numbers = Array.from({ length: 6 }, (_, j) => j + 1),
-    order = [...numbers],
-    step = 0;
-  if (i === 3) order.reverse();
-  if (i === 2) order = [2, 4, 6, 1, 3, 5];
-  let mix = [];
-  while (numbers.length) mix.push(numbers.splice(rand(numbers.length), 1)[0]);
-  pop(
-    jobs[i],
-    "<p>Tap in order · " +
-      order.join(" → ") +
-      "</p><div class=grid>" +
-      mix
-        .map((n) => '<button style="font-size:32px">' + n + "</button>")
-        .join("") +
-      "</div>" +
-      closeBtn,
-  );
-  modal.querySelectorAll(".grid button").forEach(
-    (b) =>
-      (b.onclick = () => {
-        if (+b.textContent !== order[step]) {
-          beep(120);
-          job(i);
-          return;
-        }
-        b.disabled = true;
-        b.className = "mint";
-        beep(440 + step * 95);
-        if (++step === 6) {
-          send("job", i);
-          modal.close();
-        }
-      }),
   );
 }
 function toggleChat() {
@@ -1284,11 +1121,11 @@ function toggleChat() {
 function motion() {
   if (view !== "play" && view !== "lobby") return;
   let x =
-      joy[0] +
+      gamepadMove[0]+joy[0] +
       (keys.d || keys.arrowright || 0) -
       (keys.a || keys.arrowleft || 0),
     y =
-      joy[1] + (keys.s || keys.arrowdown || 0) - (keys.w || keys.arrowup || 0);
+      gamepadMove[1]+joy[1] + (keys.s || keys.arrowdown || 0) - (keys.w || keys.arrowup || 0);
   let v =
     modal.open || document.activeElement?.tagName === "INPUT" ? [0, 0] : [x, y];
   if (v.join() != lastMove || v.some(Boolean)) {
@@ -1308,7 +1145,7 @@ onkeydown = (e) => {
     toggleChat();
     return;
   }
-  let k = e.key.toLowerCase();
+  let k = keyMap(e.key.toLowerCase());
   keys[k] = 1;
   let action = {
     e: "Use|Repair|Meeting|Vent|Exit",
@@ -1323,7 +1160,7 @@ onkeydown = (e) => {
   motion();
 };
 onkeyup = (e) => {
-  delete keys[e.key.toLowerCase()];
+  delete keys[keyMap(e.key.toLowerCase())];
   motion();
 };
 onblur = () => {
@@ -1339,7 +1176,7 @@ ui.onpointerdown = (e) => {
     let r = b.getBoundingClientRect(),
       x = f.clientX - r.left - 54,
       y = f.clientY - r.top - 54,
-      d = Math.max(36, Math.hypot(x, y));
+      d = Math.max(36/prefs.sensitivity, Math.hypot(x, y));
     joy = [x / d, y / d];
     b.firstChild.style.transform =
       "translate(" + (36 * x) / d + "px," + (36 * y) / d + "px)";
@@ -1356,9 +1193,9 @@ ui.onpointerdown = (e) => {
 setInterval(() => {
   motion();
   if (view === "play") hud();
-  if ($("#count")) $("#count").textContent = remaining(s.until) + "s";
+  tickUI();
 }, 120);
-home();
+home();applyPrefs();translateMenu();
 if (/^#[A-Za-z]{6}$/.test(location.hash)) {
   let pin = location.hash.slice(1);
   join();

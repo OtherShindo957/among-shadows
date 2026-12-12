@@ -1,38 +1,5 @@
 const ctx = $("#sky").getContext("2d"),
   ink = "#0b1025";
-function tools(c) {
-  function draw(f, w) {
-    c.fillStyle = f;
-    c.fill();
-    if (w) {
-      c.strokeStyle = ink;
-      c.lineWidth = w;
-      c.stroke();
-    }
-  }
-  return [
-    (x, y, w, h, r, f, l = 0) => {
-      c.beginPath();
-      c.roundRect(x, y, w, h, r);
-      draw(f, l);
-    },
-    (x, y, r, f, l = 0) => {
-      c.beginPath();
-      c.arc(x, y, r, 0, 7);
-      draw(f, l);
-    },
-    (path, f, w = 0) => {
-      let p = new Path2D(path);
-      c.fillStyle = f;
-      c.fill(p);
-      if (w) {
-        c.strokeStyle = ink;
-        c.lineWidth = w;
-        c.stroke(p);
-      }
-    },
-  ];
-}
 function pilot(c, x, y, z, p, t, tilt = 0) {
   c.save();
   c.translate(x, y);
@@ -214,97 +181,20 @@ function space(t) {
   pilot(c, -147, 200 + Math.sin(t) * 8, 1.4, { color: 2 }, t, 2.5);
   c.restore();
 }
-function ship() {
-  let map = s.settings.map,
-    can = document.createElement("canvas");
-  can.width = 1500;
-  can.height = 1120;
-  let c = can.getContext("2d"),
-    [b, d] = tools(c);
-  c.translate(750, 560);
-  for (let j of [24, 16, 5, 0]) {
-    let col =
-      ["#414d69", "", "", "", "", "#24324c"][j] || (j === 16 ? "#788aaa" : ink);
-    for (let i = 0; i < 9; i++) {
-      let { x, y } = pos(i);
-      b(x - 158 - j, y - 112 - j, 316 + 2 * j, 224 + 2 * j, 6 + j, col);
-      if (i % 3 < 2 && floor(x + 240, y, map))
-        b(x, y - 46 - j, 480, 92 + 2 * j, 0, col);
-      if (i < 6 && floor(x, y + 180, map))
-        b(x - 49 - j, y, 98 + 2 * j, 360, 0, col);
-    }
-  }
-  for (let i = 0; i < 9; i++) {
-    let { x, y } = pos(i),
-      accent = [
-        "#ff966c",
-        "#64efe1",
-        "#f39dce",
-        "#ffcd57",
-        "#9cafff",
-        "#78bfff",
-        "#da9772",
-        "#80e681",
-        "#effbff",
-      ][i];
-    c.save();
-    c.translate(x, y);
-    for (let a = -3; a < 3; a++)
-      for (let k = -2; k < 2; k++)
-        b(
-          a * 52 + 1,
-          k * 55 + 1,
-          50,
-          53,
-          4,
-          (a + k) % 2 ? "#50617e" : "#4b5874",
-        );
-    for (let side of [-1, 1]) {
-      b(side * 102 - 53, -121, 106, 28, 6, "#242b44", 3);
-      b(side * 102 - 44, -116, 88, 5, 2, accent);
-      for (let l = 0; l < 6; l++)
-        b(side * 102 - 40 + l * 14, -105, 9, 5, 2, "#617797");
-      b(side * 105 - 44, 93, 88, 21, 4, "#262f4b", 3);
-      b(side * 105 - 37, 98, 74, 4, 2, accent);
-    }
-    c.fillStyle = "#d7e1ff7a";
-    c.font = "22px Lilita";
-    c.textAlign = "center";
-    c.fillText(rooms[i].toUpperCase(), 0, 84);
-    b(-118, 47, 46, 30, 5, "#20273b", 3);
-    for (let a = 0; a < 4; a++) b(-113, 51 + a * 6, 36, 3, 2, "#8899af");
-    b(62, -75, 51, 41, 6, "#8593b0", 4);
-    b(67, -70, 41, 23, 4, ink);
-    b(72, -65, 19, 4, 1, accent);
-    b(72, -57, 30, 4, 1, accent);
-    d(103, -41, 3, ink);
-    if (i === 4) {
-      d(0, 0, 41, "#939fbc", 4);
-      d(0, 0, 28, ink);
-      d(0, 0, 20, "#ed4856");
-      d(-4, -6, 8, "#ff9790");
-    } else
-      for (let k = 0; k < 3; k++) {
-        let u = -133 + k * 29,
-          v = -78 + (k % 2) * 10;
-        if (i % 3 === 0) {
-          b(u, v, 29, 40, 4, "#ad7458", 3);
-          b(u + 4, v + 6, 20, 25, 2, "#784e4a");
-          b(u + 8, v + 2, 12, 5, 1, accent);
-        } else if (i % 3 === 1) {
-          b(u, v, 23, 47, 10, accent, 4);
-          b(u + 3, v + 5, 6, 33, 3, "#ffffff70");
-          b(u - 2, v + 21, 27, 6, 2, ink);
-        } else {
-          d(u, v + 20, 16, ink);
-          d(u, v + 20, 12, accent);
-          d(u + 3, v + 19, 8, "#384768");
-        }
-      }
-    detail(c, i, accent);
-    c.restore();
-  }
-  return { map, can };
+let rendering=""
+function preloadDeck(){
+ if(!window.Worker||!window.OffscreenCanvas||layout?.map===deck||rendering===deck)return
+ rendering=deck
+ let worker
+ try{
+ worker=new Worker("painter.js?v=02")
+ worker.onmessage=({data})=>{
+ if(data.map===deck){layout?.can.close?.();layout=data}else data.can.close()
+ worker.terminate()
+ }
+ worker.onerror=()=>worker.terminate()
+ worker.postMessage({map:deck,rooms,coords})
+ }catch{worker?.terminate()}
 }
 const sprites = new Map();
 let prevFrame = 0;
@@ -325,6 +215,10 @@ function smooth(t) {
 }
 function actor(q, t) {
   const { x, y } = sprites.get(q.id) || q;
+  if(prefs.quality==="High"&&view==="play"){
+   ctx.save();ctx.translate(x,y);ctx.scale(1,-.42);ctx.globalAlpha=.14;pilot(ctx,0,-22,.67,q,t);ctx.restore()
+  }
+  if(remaining(q.glow)>0)for(let j=0;j<9;j++)dot(x+Math.sin(t*4+j)*32,y-20+Math.cos(t*4+j)*32,3,"#91ffdc")
   ctx.globalAlpha = q.dead ? 0.53 : 1;
   box(x - 20, y - 5, 40, 12, 6, "#14173288");
   pilot(ctx, x, y - 22, 0.67, q, t);
@@ -332,9 +226,9 @@ function actor(q, t) {
   ctx.textAlign = "center";
   ctx.lineWidth = 4;
   ctx.strokeStyle = ink;
-  ctx.strokeText(q.name, x, y - 63);
+  const name=q.name+(prefs.colors==="Numbered"?" #"+(q.color+1):"");ctx.strokeText(name, x, y - 63);
   ctx.fillStyle = q.bad ? "#ff7f71" : q.id === me ? "#ffe292" : "#fff";
-  ctx.fillText(q.name, x, y - 63);
+  ctx.fillText(name, x, y - 63);
   ctx.globalAlpha = 1;
 }
 function dock(t) {
@@ -391,92 +285,32 @@ function dock(t) {
   for (let q of [...s.players].sort((a, b) => a.y - b.y)) actor(q, t);
   c.restore();
 }
-function detail(c, i, accent) {
-  let [b, d] = tools(c);
-  const paint = c.createLinearGradient(0, -111, 0, 84);
-  paint.addColorStop(0, accent + "44");
-  paint.addColorStop(1, accent + "00");
-  b(-155, -109, 310, 216, 8, paint);
-  for (let x of [-1, 1]) {
-    b(128 * x - 20, 55, 40, 27, 5, "#192741", 3);
-    for (let j = 0; j < 5; j++)
-      b(128 * x - 16 + 7 * j, 60, 4, 16, 1, j % 2 ? accent : "#506686");
-  }
-  if (i === 0) {
-    for (let x of [-49, -25, 0, 25]) {
-      b(x, -103, 11, 49, 4, "#16233e", 3);
-      b(x + 2, -99, 5, 44, 2, accent);
-    }
-    d(-7, -60, 28, ink, 4);
-    d(-7, -60, 21, "#be5453");
-    d(-7, -60, 14, "#ffb747");
-    d(-7, -60, 7, "#fff6c5");
-  }
-  if (i === 1 || i === 5) {
-    b(-43, -102, 92, 51, 10, "#151e35", 4);
-    b(-37, -97, 80, 40, 7, "#123944");
-    if (i === 1) {
-      for (let j = 0; j < 16; j++)
-        d(-32 + j * 4.5, -77 + Math.sin(j * 0.55) * 11, 2, accent);
-    } else {
-      for (let j of [16, 10, 4]) {
-        c.beginPath();
-        c.arc(0, -77, j, 0, 7);
-        c.strokeStyle = accent;
-        c.lineWidth = 1;
-        c.stroke();
-      }
-      d(8, -86, 3, "#fff");
-    }
-  }
-  if (i === 2 || i === 8) {
-    b(-43, -99, 86, 51, 9, "#879bb6", 4);
-    b(-38, -94, 76, 41, 7, "#cee7e6");
-    if (i === 8) {
-      b(-5, -88, 10, 29, 1, "#de4456");
-      b(-14, -79, 28, 10, 1, "#de4456");
-    } else
-      for (let x of [-23, 0, 23]) {
-        b(x - 6, -87, 12, 29, 5, "#664369", 2);
-        b(x - 4, -76, 8, 15, 4, accent);
-      }
-  }
-  if (i === 3 || i === 6) {
-    b(-44, -93, 90, 33, 6, ink);
-    for (let j = 0; j < 9; j++)
-      b(-39 + j * 9, -87, 7, j % 3 ? 19 : 12, 2, accent);
-  }
-  if (i === 7) {
-    for (let x of [-32, 0, 32]) {
-      b(x - 10, -73, 20, 18, 4, "#593943", 2);
-      d(x, -81, 14, "#38826b", 3);
-      d(x - 5, -88, 8, "#96e678");
-    }
-  }
-}
 function frame(ms) {
-  let c = ctx,
-    t = ms / 1000;
+  if(!frameBudget(ms)){requestAnimationFrame(frame);return}
+  let c=ctx,t=ms/1000;
+  if(prefs.motion==="Reduced")t=0;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  space(t);
+  space(t);if(view==="lobby"||view==="intro")preloadDeck();
   if (["play", "lobby"].includes(view)) smooth(ms);
   else sprites.clear();
   if (view === "lobby") dock(t);
   if (view === "play") {
-    if (layout?.map !== s.settings.map) layout = ship();
+    if(layout?.map!==deck)layout=paintDeck(deck,rooms,coords,document.createElement("canvas"));
     let p = { ...player, ...sprites.get(me) },
       z = Math.max(0.58, Math.min(1.38, H / 540, W / 650));
     c.save();
     c.translate(W / 2, H / 2);
     c.scale(z, z);
+    if(s.alarm!=null&&prefs.motion==="Full"&&remaining(s.until)<10)c.translate(Math.sin(t*40)*2,Math.sin(t*29)*2)
     c.translate(-p.x, -p.y);
-    c.drawImage(layout.can, -750, -560);
+    c.drawImage(layout.can, -1200, -900);
+    environment(c,p,t)
     if (!p.dead) {
       let r = s.alarm === 3 && !p.bad ? 112 : 410 * s.settings.vision;
       c.save();
       c.beginPath();
-      c.rect(-750, -560, 1500, 1120);
-      for (let k = 0; k <= 160; k++) {
+      c.rect(-1200, -900, 2400, 1800);
+      for (let k = 0; k <= 160; k+=prefs.quality==="Low"?4:prefs.quality==="Balanced"?2:1) {
         let a = (k * Math.PI) / 80,
           dx = Math.cos(a),
           dy = Math.sin(a),
@@ -488,10 +322,10 @@ function frame(ms) {
       c.fill("evenodd");
       c.restore();
     }
-    for (let i of [...(p.bad ? [] : p.tasks), s.alarm])
+    for (let i of [...(p.bad||s.alarm===5 ? [] : p.tasks), ...sites(s).filter(repairHere)])
       if (i != null) {
         let { x, y } = station(i);
-        c.strokeStyle = i === s.alarm ? "#ff5151" : "#ffdc61";
+        c.strokeStyle = repairHere(i) ? "#ff5151" : "#ffdc61";
         c.lineWidth = 4 + Math.sin(t * 6);
         c.strokeRect(x - 30, y - 32, 60, 56);
       }
@@ -505,6 +339,13 @@ function frame(ms) {
       .sort((a, b) => a.y - b.y)) {
       if (q.inside) continue;
       actor(q, t);
+    }
+    for(let i=0;i<rooms.length;i++)if(dist(p,pos(i))<660){
+      let {x,y}=pos(i)
+      for(let side of [-1,1]){
+       box(x+side*100-49,y+85,98,20,4,"#253250cc",2)
+       box(x+side*100-44,y+87,88,3,1,"#a8b8cc")
+      }
     }
     c.restore();
     if (Date.now() - flash < 1650) {
@@ -546,3 +387,30 @@ function frame(ms) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+function environment(c,p,t){
+ for(let i=0;i<rooms.length;i++){
+ const r=pos(i),x=r.x,y=r.y
+ if(dist(r,p)>1050)continue
+ c.font="21px Lilita";c.textAlign="center";c.fillStyle="#e0f3ffa0";c.fillText(rooms[i].toUpperCase(),x,y+84)
+ if(i===10||i===0){c.save();c.translate(x-8,y-60);c.rotate(t*1.8)
+ for(let j=0;j<6;j++){c.rotate(Math.PI/3);box(12,-2,8,4,2,"#ffee98")};c.restore()}
+ if(prefs.quality!=="Low"){
+ c.save();c.translate(x-95,y+62);c.rotate(t*3)
+ for(let j=0;j<4;j++){c.rotate(Math.PI/2);box(1,-3,11,6,2,"#b0c7db")}
+ c.restore()
+ let light=c.createRadialGradient(x+88,y-60,0,x+88,y-60,110)
+ light.addColorStop(0,s.alarm==null?"#79fff632":"#ff432858");light.addColorStop(1,"#6499ff00")
+ box(x-25,y-170,225,220,1,light)
+ if(prefs.quality==="High")for(let j=0;j<7;j++)dot(x-128+j*37,y+78-((t*19+i*13+j*25)%150),1.4,"#defaff80")
+ }
+ for(let [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]){
+ if(!floor(x+dx*240,y+dy*180,deck))continue
+ const u=x+dx*157,v=y+dy*110
+ const len=s.lock===i?50:Math.min(48,Math.max(5,(dist(p,{x:u,y:v})-45)*.35))
+ c.save();c.translate(u,v);if(dy)c.rotate(Math.PI/2)
+ for(let side of [-1,1]){box(-6,side===1?50-len:-50,12,len,2,"#607999",2);box(-3,side===1?50-len:-53+len,6,4,1,s.lock===i?"#ff6751":"#78fada")}
+ c.restore()
+ }
+ }
+}

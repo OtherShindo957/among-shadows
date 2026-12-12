@@ -6,11 +6,11 @@
   /><title>Among Shadows</title
   ><link rel="stylesheet" href="font.css" /><link
     rel="stylesheet"
-    href="style.css?v=011"
+    href="style.css?v=02"
   />
   <canvas id="sky"></canvas>
   <main id="ui"></main>
-  <aside>
+  <div id="telemetry"></div><aside><button aria-label="Settings" onclick="settings()">⚙</button>
     <button id="sound" aria-label="Sound"></button
     ><button id="full" aria-label="Fullscreen">⛶</button
     ><button id="help" aria-label="Help">?</button>
@@ -18,6 +18,8 @@
   <dialog id="modal"></dialog>
   <output hidden></output>
   <script src="peer.js"></script>
-  <script src="game.js?v=011"></script>
-  <script src="art.js?v=011"></script>
+  <script src="shadow.js?v=02"></script><script src="systems.js?v=02"></script><script src="cockpit.js?v=02"></script>
+  <script src="game.js?v=02"></script>
+  <script src="hull.js?v=02"></script>
+  <script src="art.js?v=02"></script>
 </html>

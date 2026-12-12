@@ -398,3 +398,14 @@ output {
   top: 72%;
   background: #11172ccc;
 }
+#crew{position:absolute;right:3%;top:calc(3% + 116px)}
+#launch{position:absolute;left:50%;top:16%;transform:translateX(-50%);color:#ffd068;text-shadow:2px 3px #14182c;font-size:32px;pointer-events:none}
+#stick{left:var(--stick)}#actions{right:var(--buttons)}
+#telemetry{position:fixed;left:8px;bottom:5px;font:12px monospace;pointer-events:none;color:white;background:#101933aa}
+.member{display:flex;gap:4px;align-items:center;margin:10px 0}.member b{margin-right:auto;overflow-wrap:anywhere}.member button{font-size:14px;padding:8px}
+.atlas{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:12px 0}.atlas button{padding:12px 0;font-size:clamp(11px,3vw,15px);overflow-wrap:anywhere}
+.cameras{display:grid;grid-template-columns:1fr 1fr;gap:6px}.cameras div{background:repeating-linear-gradient(#133a44,#133a44 3px,#10333f 4px);height:100px;border:2px solid #51b6ad;position:relative;overflow:hidden;font-size:13px}.cameras span{position:absolute;font-size:12px;white-space:nowrap;transform:translateX(-40%)}
+#puzzle{margin:18px 0}progress{display:block;margin:12px auto}
+#hud,#actions,dialog{font-size:calc(17px * var(--scale,1))}
+.reduced *{transition:none!important}
+@media(max-width:650px){aside{gap:3px}aside button{width:32px;height:32px;font-size:17px}#crew{font-size:14px;top:calc(3% + 94px)}#actions,#hud{font-size:calc(13px * var(--scale,1))}#actions button{padding:7px}.dock #info{max-width:61vw}}
