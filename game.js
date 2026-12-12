@@ -256,18 +256,62 @@ function leave() {
 function waiting(t) {
   pop(t, "<p>Connecting to the flight network…</p>" + btn("Cancel", "leave()"));
   setTimeout(() => {
-    if (!s) fail("Connection timed out. Check your network or room code.");
-  }, 18000);
+    if (!s && code)
+      fail("Connection timed out. Check your network or room code.");
+  }, 32000);
 }
 function fail(t) {
+  if (!s) code = "";
   pop("Disconnected", "<p>" + esc(t) + "</p>" + btn("Main menu", "leave()"));
 }
 modal.oncancel = (e) => {
-  if (peer && !s) e.preventDefault();
+  if (code && !s) e.preventDefault();
 };
 const prefix = "as957-v1-",
   net = (id) => new Peer(id, window.PEER_OPTIONS || {}),
   rand = (n) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
+// A per-guest channel keeps role snapshots separate in same-browser rooms.
+function tabLink(id) {
+  const bus = new BroadcastChannel(prefix + id),
+    handlers = {};
+  let last = Date.now(),
+    closed = false;
+  function close() {
+    if (closed) return;
+    closed = true;
+    clearInterval(heartbeat);
+    removeEventListener("pagehide", exit);
+    bus.close();
+    handlers.close?.();
+  }
+  function exit() {
+    bus.postMessage("bye");
+    close();
+  }
+  const heartbeat = setInterval(() => {
+    if (Date.now() - last > 30000) close();
+    else bus.postMessage("ping");
+  }, 3000);
+  addEventListener("pagehide", exit);
+  bus.onmessage = ({ data }) => {
+    last = Date.now();
+    if (data === "bye") close();
+    else if (data === "ready") handlers.open?.();
+    else if (data !== "ping") handlers.data?.(data);
+  };
+  return {
+    on: (k, f) => (handlers[k] = f),
+    send: (m) => {
+      if (!closed) bus.postMessage(m);
+    },
+    close,
+  };
+}
+const localBus =
+  typeof BroadcastChannel === "function"
+    ? new BroadcastChannel(prefix + "rooms")
+    : null;
+
 function create() {
   let settings = {};
   for (let k in opts) settings[k] = opts[k][$("#" + k).selectedIndex];
@@ -295,7 +339,27 @@ function create() {
     if (pub) advertise(0);
   });
   peer.on("error", (e) => (s ? note(e.type) : fail(e.type)));
-  peer.on("connection", (c) => {
+  peer.on("connection", accept);
+  if (localBus)
+    localBus.onmessage = ({ data }) => {
+      if (!world.players.length) return;
+      if (
+        data === "list" &&
+        pub &&
+        world.phase === "lobby" &&
+        world.players.length < 15
+      )
+        localBus.postMessage({
+          code,
+          count: world.players.length,
+          map: world.settings.map,
+        });
+      if (data?.join !== code || typeof data.id !== "string") return;
+      const c = tabLink(data.id);
+      accept(c);
+      c.send("ready");
+    };
+  function accept(c) {
     let id = ++seq,
       last = 0;
     c.on("data", (m) => {
@@ -323,7 +387,7 @@ function create() {
       check();
       sync();
     });
-  });
+  }
 }
 function advertise(i) {
   if (i === 8) {
@@ -354,25 +418,33 @@ function browse() {
   let target = $("#ships"),
     p = net(),
     found = false;
+  const seen = new Set();
+  function display(m) {
+    if (seen.has(m?.code)) return;
+    seen.add(m?.code);
+    if (!/^[A-Z]{6}$/.test(m?.code)) return;
+    if (!found) target.innerHTML = "";
+    found = true;
+    target.innerHTML +=
+      "<p>" +
+      btn(
+        esc(m.map) + " · " + esc(m.count) + "/15 · " + m.code,
+        "connect('" + m.code + "')",
+      ) +
+      "</p>";
+  }
+  if (localBus) {
+    localBus.onmessage = ({ data }) => display(data);
+    localBus.postMessage("list");
+  }
   p.on("error", (e) => {
-    if (e.type !== "peer-unavailable")
+    if (!found && e.type !== "peer-unavailable")
       target.textContent = "Directory unavailable";
   });
   p.on("open", () => {
     for (let i = 0; i < 8; i++) {
       let c = p.connect(prefix + "slot" + i, { reliable: true });
-      c.on("data", (m) => {
-        if (!/^[A-Z]{6}$/.test(m?.code)) return;
-        if (!found) target.innerHTML = "";
-        found = true;
-        target.innerHTML +=
-          "<p>" +
-          btn(
-            esc(m.map) + " · " + esc(m.count) + "/15 · " + m.code,
-            "connect('" + m.code + "')",
-          ) +
-          "</p>";
-      });
+      c.on("data", display);
     }
   });
   setTimeout(() => {
@@ -389,11 +461,34 @@ function connect(pin) {
     return;
   }
   waiting("Joining " + code);
+  if (localBus) {
+    const id = crypto.randomUUID(),
+      channel = tabLink(id);
+    channel.on("open", () => {
+      if (link) return;
+      link = channel;
+      channel.on("data", receive);
+      channel.on("close", () => fail("The host left the room."));
+      send("hello", profile);
+    });
+    localBus.postMessage({ join: code, id });
+    setTimeout(() => {
+      if (!link) {
+        channel.close();
+        connectRemote();
+      }
+    }, 700);
+  } else connectRemote();
+}
+function connectRemote() {
   peer = net();
   peer.on("error", (e) => fail(e.type));
   peer.on("open", () => {
     if (link) return;
-    link = peer.connect(prefix + code, { reliable: true });
+    link = peer.connect(prefix + code, {
+      reliable: true,
+      serialization: "json",
+    });
     link.on("open", () => send("hello", profile));
     link.on("data", receive);
     link.on("close", () => fail("The host left the room."));
