@@ -58,24 +58,27 @@ const pos = (i) => ({
   vent = (i) => ({ x: pos(i).x - 95, y: pos(i).y + 62 }),
   dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 function floor(x, y, map) {
-  return rooms.some((_, i) => {
-    let p = pos(i),
-      u = Math.abs(p.x - x),
-      v = Math.abs(p.y - y);
-    return (
-      (u < 158 && v < 112) ||
-      (i % 3 < 2 &&
-        !(map === "Firefly" && [3, 4].includes(i)) &&
-        x >= p.x &&
-        x <= p.x + 480 &&
-        v < 46) ||
-      (i < 6 &&
-        !(map === "Drifter" && [1, 4].includes(i)) &&
-        y >= p.y &&
-        y <= p.y + 360 &&
-        u < 49)
-    );
-  });
+  // Nearest grid centre gives the only possible room or corridor.
+  const col = Math.round(x / 480),
+    row = Math.round(y / 360);
+  if (Math.abs(col) > 1 || Math.abs(row) > 1) return false;
+  const u = Math.abs(x - col * 480),
+    v = Math.abs(y - row * 360);
+  return (
+    (u < 158 && v < 112) ||
+    (Math.abs(x) <= 480 && v < 46 && !(map === "Firefly" && row === 0)) ||
+    (Math.abs(y) <= 360 && u < 49 && !(map === "Drifter" && col === 0))
+  );
+}
+function berth(i) {
+  return {
+    x: ((i % 5) - 2) * 87,
+    y: (Math.floor(i / 5) - 1) * 84 + 22,
+    walk: false,
+    dx: 0,
+    dy: 0,
+    inside: false,
+  };
 }
 function sight(a, b, map) {
   for (let t = 0; t <= 1; t += 0.035)
@@ -110,6 +113,47 @@ const btn = (label, fn, c = "") =>
   closeBtn = btn("Back", "modal.close()"),
   esc = (t) =>
     String(t).replace(/[&<>"]/g, (a) => "&#" + a.charCodeAt(0) + ";");
+let beat = 0,
+  nextBeat = 0;
+function tone(f, delay, length, volume, type = "sine") {
+  if (!audio || muted) return;
+  const at = audio.currentTime + delay,
+    o = audio.createOscillator(),
+    g = audio.createGain();
+  o.type = type;
+  o.frequency.value = f;
+  o.connect(g);
+  g.connect(audio.destination);
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(volume, at + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  o.start(at);
+  o.stop(at + length + 0.02);
+}
+function chime(notes) {
+  notes.forEach((n, i) => tone(n, i * 0.12, 0.37, 0.075, "triangle"));
+}
+setInterval(() => {
+  if (!audio || muted || document.hidden || audio.state !== "running") return;
+  const active = view === "play",
+    now = audio.currentTime;
+  if (now < nextBeat) return;
+  nextBeat = now + (active ? 0.34 : 0.26);
+  const bass = [45, 41, 48, 43][(beat >> 3) % 4],
+    hz = (m) => 440 * 2 ** ((m - 69) / 12);
+  if (beat % 4 === 0) tone(hz(bass), 0, 1.65, 0.055);
+  if (!active || beat % 2 === 0)
+    tone(
+      hz(bass + [12, 19, 24, 19, 15, 19, 26, 24][beat % 8]),
+      0,
+      0.78,
+      active ? 0.014 : 0.03,
+      "triangle",
+    );
+  if (player?.walk && !player.dead && ["play", "lobby"].includes(view))
+    tone(85 + (beat % 2) * 21, 0, 0.081, 0.048);
+  beat++;
+}, 40);
 function beep(f = 500) {
   if (muted || !audio) return;
   let o = audio.createOscillator(),
@@ -159,7 +203,7 @@ function note(t) {
 }
 modal.onclose = () => (opened = -1);
 function home() {
-  ui.innerHTML = `<section id=home><h1>AMONG<span>SHADOWS</span></h1><div class=stack><div class=row><input id=nick maxlength=14 placeholder="Pilot name" aria-label="Pilot name" value="${esc(profile.name)}">${btn("Suit up", "suit()")}</div>${btn("Host game", "setup()", "hot")}${btn("Find public game", "browse()", "mint")}${btn("Join with code", "join()")}</div></section><footer>V 0.1 &nbsp; / &nbsp; ONLINE MULTIPLAYER</footer>`;
+  ui.innerHTML = `<section id=home><h1>AMONG<span>SHADOWS</span></h1><div class=stack><div class=row><input id=nick maxlength=14 placeholder="Pilot name" aria-label="Pilot name" value="${esc(profile.name)}">${btn("Suit up", "suit()")}</div>${btn("Host game", "setup()", "hot")}${btn("Find public game", "browse()", "mint")}${btn("Join with code", "join()")}</div></section><footer>V 0.1.1 &nbsp; / &nbsp; ONLINE MULTIPLAYER</footer>`;
   $("#nick").oninput = (e) => {
     profile.name = e.target.value;
     save();
@@ -268,7 +312,39 @@ modal.oncancel = (e) => {
   if (code && !s) e.preventDefault();
 };
 const prefix = "as957-v1-",
-  net = (id) => new Peer(id, window.PEER_OPTIONS || {}),
+  net = (id, relay = false) => {
+    // Use an explicit guest ID so joining does not need a separate HTTP ID request.
+    const options = window.PEER_OPTIONS || {};
+    const config = options.config || {
+      iceServers: [
+        { urls: "stun:stun.l.google.com:19302" },
+        {
+          urls: ["eu-0", "us-0"].flatMap((region) =>
+            ["udp", "tcp"].map(
+              (protocol) =>
+                "turn:" +
+                region +
+                ".turn.peerjs.com:3478?transport=" +
+                protocol,
+            ),
+          ),
+          username: "peerjs",
+          credential: "peerjsp",
+        },
+      ],
+    };
+    const node = new Peer(id || prefix + crypto.randomUUID(), {
+      ...options,
+      config: relay ? { ...config, iceTransportPolicy: "relay" } : config,
+    });
+    node.on("disconnected", () => {
+      if (!node.destroyed && s && node.disconnected)
+        setTimeout(() => {
+          if (!node.destroyed && node.disconnected) node.reconnect();
+        }, 1200);
+    });
+    return node;
+  },
   rand = (n) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
 // A per-guest channel keeps role snapshots separate in same-browser rooms.
 function tabLink(id) {
@@ -480,18 +556,52 @@ function connect(pin) {
     }, 700);
   } else connectRemote();
 }
-function connectRemote() {
-  peer = net();
-  peer.on("error", (e) => fail(e.type));
-  peer.on("open", () => {
-    if (link) return;
-    link = peer.connect(prefix + code, {
+function connectRemote(relay = false) {
+  const node = (peer = net(undefined, relay));
+  let established = false;
+  function retry(reason) {
+    if (node !== peer || !code || established) return;
+    peer = null;
+    link = null;
+    node.destroy();
+    if (relay) {
+      fail(
+        "Unable to reach this ship. Check the room code and try another network. " +
+          reason,
+      );
+      return;
+    }
+    modal.querySelector("p").textContent = "Trying a relay connection…";
+    connectRemote(true);
+  }
+  const timeout = setTimeout(
+    () => retry("Join timed out."),
+    relay ? 17500 : 10500,
+  );
+  node.on("error", (e) => {
+    if (!established) retry(e.type);
+  });
+  node.on("open", () => {
+    if (node !== peer || link || !code) return;
+    const channel = (link = node.connect(prefix + code, {
       reliable: true,
       serialization: "json",
+    }));
+    channel.on("open", () => {
+      if (channel === link) send("hello", profile);
     });
-    link.on("open", () => send("hello", profile));
-    link.on("data", receive);
-    link.on("close", () => fail("The host left the room."));
+    channel.on("data", (m) => {
+      if (channel !== link || !code) return;
+      established = true;
+      clearTimeout(timeout);
+      receive(m);
+    });
+    channel.on("error", () => retry("Channel failed."));
+    channel.on("close", () => {
+      if (channel !== link) return;
+      if (established) fail("The host left the room.");
+      else retry("Channel closed.");
+    });
   });
 }
 function add(id, v) {
@@ -511,8 +621,7 @@ function add(id, v) {
     hat: +v.hat || 0,
     skin: +v.skin || 0,
     pet: +v.pet || 0,
-    x: 0,
-    y: 0,
+    ...berth(list.length),
     tasks: [],
   });
   sync();
@@ -556,8 +665,16 @@ function sync() {
             },
       ),
     };
-    if (self.id) clients[self.id]?.send(msg);
-    else receive(structuredClone(msg));
+    if (self.id) {
+      const c = clients[self.id];
+      if (
+        c &&
+        (w.phase !== "play" ||
+          !c.dataChannel ||
+          c.dataChannel.bufferedAmount < 65536)
+      )
+        c.send(msg);
+    } else receive(structuredClone(msg));
   }
 }
 function visible(p, b, w) {
@@ -643,8 +760,8 @@ function act(id, a, v) {
   if (w.phase === "end" && !id && a === "again") {
     w.phase = "lobby";
     w.log = [];
-    w.players.forEach((p) =>
-      Object.assign(p, { bad: false, dead: false, tasks: [] }),
+    w.players.forEach((p, i) =>
+      Object.assign(p, { ...berth(i), bad: false, dead: false, tasks: [] }),
     );
   }
   if (
@@ -679,7 +796,7 @@ function act(id, a, v) {
     (v === -1 || alive().some((q) => q.id === v))
   )
     p.vote = v;
-  else if (w.phase === "play") {
+  else if (w.phase === "play" || w.phase === "lobby") {
     if (a === "move") {
       if (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite)) {
         let d = Math.max(1, Math.hypot(...v));
@@ -687,6 +804,10 @@ function act(id, a, v) {
         p.dy = v[1] / d;
         p.moved = now;
       }
+      return;
+    }
+    if (w.phase === "lobby") {
+      sync();
       return;
     }
     let near = (b) =>
@@ -747,6 +868,7 @@ function act(id, a, v) {
   }
   sync();
 }
+let lastSnapshot = 0;
 setInterval(() => {
   if (!host || !s) return;
   let w = world,
@@ -765,24 +887,37 @@ setInterval(() => {
     resetPositions();
     check();
     sync();
-  } else if (w.phase === "play") {
+  } else if (w.phase === "play" || w.phase === "lobby") {
+    let dirty = false;
+    const lobby = w.phase === "lobby";
     for (let p of w.players) {
       let step = 9 * w.settings.speed;
+      if (p.walk) dirty = true;
       p.walk = !p.inside && n - p.moved < 500 && !!(p.dx || p.dy);
       if (!p.walk) continue;
+      dirty = true;
       if (p.dx) p.face = Math.sign(p.dx);
       let x = p.x + p.dx * step,
         y = p.y + p.dy * step;
+      if (lobby) {
+        p.x = Math.max(-244, Math.min(244, x));
+        p.y = Math.max(-105, Math.min(135, y));
+        continue;
+      }
       if (floor(x, p.y, w.settings.map) || (p.dead && Math.abs(x) < 650))
         p.x = x;
       if (floor(p.x, y, w.settings.map) || (p.dead && Math.abs(y) < 480))
         p.y = y;
     }
-    check();
-    sync();
+    if (!lobby) check();
+    if (dirty || n - lastSnapshot >= 1000 || w.phase === "end") {
+      lastSnapshot = n;
+      sync();
+    }
   }
 }, 50);
-let offset = 0,
+let lobbyKey = "",
+  offset = 0,
   lastMove = "",
   flash = 0;
 function remaining(t) {
@@ -792,6 +927,12 @@ function receive(m) {
   if (m.error) return fail(m.error);
   let changed = view !== m.phase,
     old = player;
+  if (!changed && view === "play") {
+    if (s.alarm !== m.alarm)
+      chime(m.alarm == null ? [440, 660, 880] : [195, 146, 195]);
+    if (s.done < m.done) chime([523, 659, 784]);
+    if (s.bodies.length < m.bodies.length) chime([170, 104, 65]);
+  }
   s = m;
   me = s.me;
   player = s.players.find((p) => p.id === me);
@@ -803,7 +944,20 @@ function receive(m) {
     opened = -1;
     joy = [0, 0];
     keys = {};
-    beep(view === "meeting" ? 190 : 690);
+    chime(
+      {
+        meeting: [330, 165, 330],
+        intro: [262, 392, 523],
+        verdict: [294, 220, 147],
+        end: [330, 392, 494, 659],
+        lobby: [523, 784],
+      }[view] || [690],
+    );
+  }
+  if (view === "lobby") {
+    let key = JSON.stringify([s.players.map((p) => p.id), s.log]);
+    if (!changed && lobbyKey === key) return;
+    lobbyKey = key;
   }
   if (view === "play") {
     if (changed)
@@ -848,6 +1002,13 @@ function receive(m) {
     if (changed)
       ui.innerHTML =
         '<section class=panel><h2 id=title></h2><div id=info></div><div class=grid id=list></div><div id=log></div><form class=row onsubmit="event.preventDefault();send(\'chat\',this.elements[0].value);this.reset()"><input maxlength=130 placeholder="Chat"><button>Send</button></form><p></p><div class=row id=controls></div></section>';
+    if (changed && !meeting) {
+      $(".panel").className = "dock";
+      ui.insertAdjacentHTML(
+        "beforeend",
+        '<div id=stick><i></i></div><button id=talk onclick="toggleChat()">Chat</button>',
+      );
+    }
     $("#title").textContent = meeting ? s.reason : "Room " + code;
     $("#info").innerHTML = meeting
       ? "<span id=count></span> · " +
@@ -865,6 +1026,8 @@ function receive(m) {
     $("#list").innerHTML = roster;
     $("#log").innerHTML = s.log.map(esc).join("<br>");
     $("#log").scrollTop = 99999;
+    if (!meeting && s.log.length && !$(".talking"))
+      $("#talk").textContent = "Chat •";
     $("form").hidden = meeting && p.dead;
     $("form").style.display = meeting && p.dead ? "none" : "flex";
     $("#controls").innerHTML =
@@ -883,7 +1046,9 @@ function receive(m) {
     let intro = view === "intro",
       end = view === "end";
     ui.innerHTML =
-      "<section class=panel><h2>" +
+      (view === "verdict"
+        ? "<section class='panel verdict'><h2>"
+        : "<section class=panel><h2>") +
       (intro ? (p.bad ? "Impostor" : "Crew") : esc(s.reason)) +
       "</h2>" +
       (intro
@@ -1106,22 +1271,43 @@ function job(i) {
       }),
   );
 }
+function toggleChat() {
+  const opened = $(".dock").classList.toggle("talking");
+  $("#talk").textContent = opened ? "Close" : "Chat";
+  keys = {};
+  motion();
+  if (opened) {
+    $("form input").focus();
+    $("#log").scrollTop = 99999;
+  }
+}
 function motion() {
-  if (view !== "play") return;
+  if (view !== "play" && view !== "lobby") return;
   let x =
       joy[0] +
       (keys.d || keys.arrowright || 0) -
       (keys.a || keys.arrowleft || 0),
     y =
       joy[1] + (keys.s || keys.arrowdown || 0) - (keys.w || keys.arrowup || 0);
-  let v = modal.open ? [0, 0] : [x, y];
+  let v =
+    modal.open || document.activeElement?.tagName === "INPUT" ? [0, 0] : [x, y];
   if (v.join() != lastMove || v.some(Boolean)) {
     lastMove = v.join();
     send("move", v);
   }
 }
 onkeydown = (e) => {
-  if (view !== "play" || modal.open || e.repeat) return;
+  if ((view !== "play" && view !== "lobby") || modal.open || e.repeat) return;
+  if (e.key === "Escape" && $(".talking")) {
+    toggleChat();
+    return;
+  }
+  if (e.target.tagName === "INPUT") return;
+  if (view === "lobby" && e.key === "Enter" && e.target.tagName !== "BUTTON") {
+    e.preventDefault();
+    toggleChat();
+    return;
+  }
   let k = e.key.toLowerCase();
   keys[k] = 1;
   let action = {
@@ -1169,6 +1355,7 @@ ui.onpointerdown = (e) => {
 };
 setInterval(() => {
   motion();
+  if (view === "play") hud();
   if ($("#count")) $("#count").textContent = remaining(s.until) + "s";
 }, 120);
 home();

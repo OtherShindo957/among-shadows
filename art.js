@@ -151,7 +151,7 @@ function space(t) {
     }
   }
   c.globalAlpha = 1;
-  if (view === "play") return;
+  if (["play", "lobby", "verdict"].includes(view)) return;
   let small = W / H < 0.8,
     z = Math.min(W / 1100, H / 700),
     X = W * (small ? 0.51 : 0.747),
@@ -301,18 +301,170 @@ function ship() {
           d(u + 3, v + 19, 8, "#384768");
         }
       }
+    detail(c, i, accent);
     c.restore();
   }
   return { map, can };
+}
+const sprites = new Map();
+let prevFrame = 0;
+function smooth(t) {
+  let blend = 1 - Math.exp(-Math.min(t - prevFrame, 100) / 49);
+  prevFrame = t;
+  for (let q of s.players) {
+    if (q.hidden) {
+      sprites.delete(q.id);
+      continue;
+    }
+    let b = sprites.get(q.id);
+    if (!b || dist(q, b) > 125) b = { x: q.x, y: q.y };
+    b.x += (q.x - b.x) * blend;
+    b.y += (q.y - b.y) * blend;
+    sprites.set(q.id, b);
+  }
+}
+function actor(q, t) {
+  const { x, y } = sprites.get(q.id) || q;
+  ctx.globalAlpha = q.dead ? 0.53 : 1;
+  box(x - 20, y - 5, 40, 12, 6, "#14173288");
+  pilot(ctx, x, y - 22, 0.67, q, t);
+  ctx.font = "16px Lilita";
+  ctx.textAlign = "center";
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = ink;
+  ctx.strokeText(q.name, x, y - 63);
+  ctx.fillStyle = q.bad ? "#ff7f71" : q.id === me ? "#ffe292" : "#fff";
+  ctx.fillText(q.name, x, y - 63);
+  ctx.globalAlpha = 1;
+}
+function dock(t) {
+  const c = ctx,
+    z = Math.min(W / 650, H / 525, 1.65);
+  c.save();
+  c.translate(W / 2, H * 0.51);
+  c.scale(z, z);
+  for (let d of [-1, 1]) {
+    box(d * 296 - 28, -126, 56, 262, 24, "#576285", 6);
+    box(d * 296 - 21, 82, 42, 77, 9, "#283152", 6);
+    box(d * 296 - 14, 148, 28, 26 + Math.sin(t * 13) * 6, 12, "#49bedd", 4);
+    box(d * 296 - 7, 148, 14, 22, 7, "#bbffff");
+  }
+  box(-285, -203, 570, 389, 64, "#566483", 7);
+  box(-275, -192, 550, 363, 54, "#8796b3", 4);
+  box(-261, -177, 522, 328, 40, "#222c48", 5);
+  for (let i = -4; i < 4; i++)
+    for (let j = -2; j <= 1; j++)
+      box(
+        i * 63 + 1,
+        j * 62 + 19,
+        61,
+        60,
+        6,
+        (i + j) % 2 ? "#4e6179" : "#536984",
+      );
+  box(-194, -153, 388, 39, 15, "#0c162d", 4);
+  for (let i = 0; i < 44; i++)
+    dot(
+      182 - ((i * 79 + 24 * t) % 364),
+      -145 + ((i * 7) % 25),
+      1 + (i % 3) * 0.35,
+      "#adcfff",
+    );
+  for (let x of [-112, 112]) box(x - 6, -154, 12, 41, 4, "#7b8fa8", 3);
+  for (let d of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      box(230 * d - 17, -84 + i * 55, 34, 44, 9, "#242d43", 3);
+      box(232 * d - 11, -80 + i * 55, 22, 36, 6, "#af5939");
+      box(232 * d - 11, -78 + i * 55, 22, 8, 3, "#ffad55");
+    }
+    for (let i = 0; i < 6; i++)
+      box(d * (113 + i * 19) - 6, 155, 11, 9, 1, "#ffc85a");
+    box(224 * d - 12, -150, 24, 24, 6, "#18223e", 3);
+    dot(224 * d, -138, 6, Math.sin(t * 3) > 0 ? "#61f1dd" : "#2b938d");
+  }
+  c.textAlign = "center";
+  c.fillStyle = "#aec3d76b";
+  c.font = "38px Lilita";
+  c.fillText("BAY  01", 0, 25);
+  box(-82, 145, 164, 35, 8, "#27334c", 4);
+  for (let i = 0; i < 12; i++) box(-72 + i * 12, 152, 7, 20, 2, "#111b2d");
+  for (let q of [...s.players].sort((a, b) => a.y - b.y)) actor(q, t);
+  c.restore();
+}
+function detail(c, i, accent) {
+  let [b, d] = tools(c);
+  const paint = c.createLinearGradient(0, -111, 0, 84);
+  paint.addColorStop(0, accent + "44");
+  paint.addColorStop(1, accent + "00");
+  b(-155, -109, 310, 216, 8, paint);
+  for (let x of [-1, 1]) {
+    b(128 * x - 20, 55, 40, 27, 5, "#192741", 3);
+    for (let j = 0; j < 5; j++)
+      b(128 * x - 16 + 7 * j, 60, 4, 16, 1, j % 2 ? accent : "#506686");
+  }
+  if (i === 0) {
+    for (let x of [-49, -25, 0, 25]) {
+      b(x, -103, 11, 49, 4, "#16233e", 3);
+      b(x + 2, -99, 5, 44, 2, accent);
+    }
+    d(-7, -60, 28, ink, 4);
+    d(-7, -60, 21, "#be5453");
+    d(-7, -60, 14, "#ffb747");
+    d(-7, -60, 7, "#fff6c5");
+  }
+  if (i === 1 || i === 5) {
+    b(-43, -102, 92, 51, 10, "#151e35", 4);
+    b(-37, -97, 80, 40, 7, "#123944");
+    if (i === 1) {
+      for (let j = 0; j < 16; j++)
+        d(-32 + j * 4.5, -77 + Math.sin(j * 0.55) * 11, 2, accent);
+    } else {
+      for (let j of [16, 10, 4]) {
+        c.beginPath();
+        c.arc(0, -77, j, 0, 7);
+        c.strokeStyle = accent;
+        c.lineWidth = 1;
+        c.stroke();
+      }
+      d(8, -86, 3, "#fff");
+    }
+  }
+  if (i === 2 || i === 8) {
+    b(-43, -99, 86, 51, 9, "#879bb6", 4);
+    b(-38, -94, 76, 41, 7, "#cee7e6");
+    if (i === 8) {
+      b(-5, -88, 10, 29, 1, "#de4456");
+      b(-14, -79, 28, 10, 1, "#de4456");
+    } else
+      for (let x of [-23, 0, 23]) {
+        b(x - 6, -87, 12, 29, 5, "#664369", 2);
+        b(x - 4, -76, 8, 15, 4, accent);
+      }
+  }
+  if (i === 3 || i === 6) {
+    b(-44, -93, 90, 33, 6, ink);
+    for (let j = 0; j < 9; j++)
+      b(-39 + j * 9, -87, 7, j % 3 ? 19 : 12, 2, accent);
+  }
+  if (i === 7) {
+    for (let x of [-32, 0, 32]) {
+      b(x - 10, -73, 20, 18, 4, "#593943", 2);
+      d(x, -81, 14, "#38826b", 3);
+      d(x - 5, -88, 8, "#96e678");
+    }
+  }
 }
 function frame(ms) {
   let c = ctx,
     t = ms / 1000;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   space(t);
+  if (["play", "lobby"].includes(view)) smooth(ms);
+  else sprites.clear();
+  if (view === "lobby") dock(t);
   if (view === "play") {
     if (layout?.map !== s.settings.map) layout = ship();
-    let p = player,
+    let p = { ...player, ...sprites.get(me) },
       z = Math.max(0.58, Math.min(1.38, H / 540, W / 650));
     c.save();
     c.translate(W / 2, H / 2);
@@ -352,31 +504,44 @@ function frame(ms) {
       .filter((q) => !q.hidden)
       .sort((a, b) => a.y - b.y)) {
       if (q.inside) continue;
-      c.globalAlpha = q.dead ? 0.53 : 1;
-      box(q.x - 20, q.y - 5, 40, 12, 6, "#14173288");
-      pilot(c, q.x, q.y - 22, 0.67, q, t);
-      c.font = "16px Lilita";
-      c.textAlign = "center";
-      c.lineWidth = 4;
-      c.strokeStyle = ink;
-      c.strokeText(q.name, q.x, q.y - 63);
-      c.fillStyle = q.bad ? "#ff7f71" : "white";
-      c.fillText(q.name, q.x, q.y - 63);
-      c.globalAlpha = 1;
+      actor(q, t);
     }
     c.restore();
     if (Date.now() - flash < 1650) {
-      box(0, 0, W, H, 0, "#af123892");
-      pilot(c, W / 2, H / 2, 2, p, t, (Date.now() - flash) / 300);
+      let f = (Date.now() - flash) / 1650;
+      c.save();
+      c.globalAlpha = Math.min(1, 4 * (1 - f));
+      box(0, 0, W, H, 0, "#450c27cc");
+      c.translate(W * 0.5, H * 0.48);
+      for (let j = 0; j < 24; j++) {
+        c.rotate(Math.PI / 12);
+        box(
+          32 + f * W * 0.38,
+          -3,
+          12 + (j % 5) * 12,
+          6,
+          3,
+          j % 2 ? "#ffb681" : "#ff4551",
+        );
+      }
+      pilot(c, 0, 100 * f * f, 2.1 - f, p, t, Math.sin(f * 3) * 1.3);
+      c.textAlign = "center";
       c.fillStyle = "white";
       c.font = "32px Lilita";
-      c.fillText("Eliminated", W / 2, H * 0.75);
+      c.fillText("Eliminated", 0, -H * 0.27);
+      c.restore();
     }
   }
-  if (view === "verdict" && s.ejected != null) {
-    let q = s.players.find((q) => q.id === s.ejected);
-    if (q)
-      pilot(c, (W * (Date.now() - anim)) / 4000, H * 0.15, 1.45, q, t, t * 3);
+  if (view === "verdict") {
+    let q = s.players.find((q) => q.id === s.ejected),
+      f = Math.min(1, (Date.now() - anim) / 4000);
+    if (q) {
+      const x = W * (-0.16 + 1.32 * f),
+        y = H * (0.34 + 0.08 * Math.sin(f * 6));
+      for (let j = 1; j < 11; j++)
+        dot(x - 17 * j, y + Math.sin(t * 6 + j) * 7, 4 - j * 0.3, "#bceaffaa");
+      pilot(c, x, y, Math.min(W / 230, 2.2) * (1 - f * 0.7), q, t, f * 10);
+    }
   }
   requestAnimationFrame(frame);
 }

@@ -319,3 +319,82 @@ output {
     padding: 8px;
   }
 }
+.dock {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  text-shadow: 0 2px #101329;
+}
+.dock h2,
+.dock #info {
+  position: absolute;
+  left: 3%;
+  top: 3%;
+  font-size: clamp(20px, 4vw, 32px);
+}
+.dock #info {
+  top: calc(3% + 39px);
+  font-size: 16px;
+}
+.dock #controls {
+  position: absolute;
+  bottom: 4%;
+  right: 3%;
+  pointer-events: auto;
+}
+.dock #controls > * {
+  white-space: nowrap;
+}
+.dock #log,
+.dock form,
+.dock #list {
+  display: none !important;
+}
+.talking #log,
+.talking form {
+  display: flex !important;
+  position: absolute;
+  left: 50%;
+  width: min(90vw, 430px);
+  transform: translateX(-50%);
+  pointer-events: auto;
+  z-index: 5;
+}
+.talking #log {
+  display: block !important;
+  bottom: 47%;
+  height: 30%;
+  border: 2px solid #657898;
+}
+.talking form {
+  top: 55%;
+}
+#talk {
+  position: absolute;
+  right: 3%;
+  top: calc(3% + 58px);
+}
+@media (max-width: 650px) {
+  .dock #controls {
+    flex-wrap: wrap;
+    width: 54%;
+    font-size: 14px;
+  }
+  .dock #controls > * {
+    padding: 8px;
+  }
+  .dock #info {
+    font-size: 13px;
+  }
+  .dock h2 {
+    font-size: 20px;
+  }
+  #talk {
+    font-size: 14px;
+    top: calc(3% + 46px);
+  }
+}
+.verdict {
+  top: 72%;
+  background: #11172ccc;
+}
