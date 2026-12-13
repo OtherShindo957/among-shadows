@@ -1,72 +1,71 @@
 const ctx = $("#sky").getContext("2d"),
   ink = "#0b1025";
-function pilot(c, x, y, z, p, t, tilt = 0) {
-  c.save();
-  c.translate(x, y);
-  c.rotate(tilt);
-  c.scale(z * (p.face || 1), z);
-  c.lineJoin = "round";
-  let [box, dot, path] = tools(c),
-    color = colors[p.color],
-    stride = p.walk ? Math.sin(t * 14) * 6 : 0;
-  if (p.pet) {
-    dot(
-      -39,
-      17 + Math.sin(t * 3) * 3,
-      9,
-      p.pet === 1 ? "#91f6fb" : "#ffdb82",
-      3,
-    );
-    dot(-36, 16, 3, ink);
+function pilot(c,x,y,z,p,t,tilt=0){
+  const [box,dot,path]=tools(c),color=colors[p.color]||colors[0]
+  const stride=p.walk?Math.sin(t*13):0
+  const gloss=(a,b,d,e,...stops)=>{
+    let g=c.createLinearGradient(a,b,d,e)
+    stops.forEach((s,i)=>g.addColorStop(i/(stops.length-1),s))
+    return g
   }
-  box(-26, -7, 21, 31, 6, "#7483a1", 4);
-  for (let d of [-1, 1]) {
-    c.save();
-    c.translate(d * 10, 20 + d * stride);
-    c.rotate(-d * (tilt ? 0.48 : 0.13));
-    box(-7, -1, 14, 15, 6, color, 4);
-    box(-8, 7, 18, 9, 4, "#384060", 3);
-    c.restore();
+  c.save()
+  c.translate(x,y);c.rotate(tilt);c.scale(z*(p.face||1),z)
+  c.lineJoin="round";c.lineCap="round"
+  if(p.pet){
+    c.save();c.translate(-43,15+Math.sin(t*3)*3)
+    const hue=p.pet===1?"#75f5f4":"#ffcf6a"
+    if(p.pet===1){box(-13,-4,26,7,3,hue,2);dot(0,0,9,hue,2.8)}
+    else{path("M-9 0L-9 -10 L-3 -6 Q0 -7 4 -6 L10 -10 L9 3 Q7 10 0 10 Q-9 10 -9 0",hue,2.8)}
+    box(-5,-4,13,8,4,ink);dot(-1,0,1.4,"white");dot(5,0,1.4,"white")
+    c.restore()
   }
-  box(-18, -10, 37, 37, 13, color, 4);
-  box(-15, 14, 31, 6, 2, p.skin === 1 ? "white" : ink);
-  box(-5, 12, 11, 9, 2, "#b7c7db", 2);
-  dot(1, 16, 2, "#ffb442");
-  for (let d of [-1, 1]) {
-    c.save();
-    c.translate(17 * d, 3);
-    c.rotate(-d * (tilt ? 1.1 : 0.35) + stride * 0.08);
-    box(-7, -3, 14, 20, 7, color, 3);
-    box(-7, 8, 14, 5, 1, "#fff6dd");
-    box(-7, 13, 15, 12, 6, "#414465", 3);
-    c.restore();
+  c.translate(0,-Math.abs(stride)*2)
+  // Tank and articulated pressure boots
+  box(-25,-8,19,31,6,"#576087",4)
+  box(-23,-4,5,17,2,"#a4b2d0")
+  for(let d of [-1,1]){
+    c.save();c.translate(10*d+stride*d*3,19+stride*d*5);c.rotate(-d*(tilt?.5:.12)+stride*d*.28)
+    box(-6,-3,13,16,5,color,3.5)
+    box(-8,7,18,10,5,"#475071",3.4);box(-6,9,12,3,1.5,"#8491b1")
+    box(-6,14,14,2,1,"#242847");c.restore()
   }
-  if (p.skin === 2) {
-    box(-5, 2, 11, 4, 1, "white");
-    box(-1, -1, 4, 10, 1, "white");
+  box(-18,-8,36,34,12,color,4)
+  path("M-16 4 Q-3 13 16 4 L16 18 Q8 31 -15 20Z","#24133b55")
+  for(let d of [-1,1]){
+    c.save();c.translate(16*d,2);c.rotate(-d*(tilt?1.12:.34)+stride*.44)
+    box(-7,-3,14,20,7,color,3.5)
+    box(-5,-1,9,3,1.5,"#fff6e683")
+    box(-7,8,14,5,2,"#fff2d7",1.5)
+    box(-7,13,15,12,6,"#424766",3.4);box(-4,15,9,3,1.5,"#808aab");c.restore()
   }
-  path(
-    "M-28 -20 L-27 -44 Q-27 -50 -22 -47 L-9 -38 Q0 -40 10 -38 L22 -47 Q27 -50 27 -44 L29 -20 Q32 3 2 3 Q-30 3 -28 -20",
-    color,
-    4,
-  );
-  path("M-26 -12 Q-10 0 24 -10 Q20 1 0 1 Q-21 1 -26 -12", "#17133655");
-  for (let d of [-1, 1]) {
-    c.save();
-    c.scale(d, 1);
-    path("M18 -36 L24 -42 L24 -32Z", ink);
-    c.restore();
+  box(-14,14,28,6,2,p.skin===1?"#fff1ce":"#1c2441")
+  box(-8,4,17,15,3,"#bec6d9",2.5)
+  box(-6,6,13,10,2,"#202a48")
+  if(p.skin===2){box(-4,10,10,3,1,"#ff7274");box(0,7,3,9,1,"#ff7274")}
+  else{dot(-2,10,1.6,"#6bffdb");dot(3,10,1.6,"#ffbd51");box(-4,13,9,1,1,"#8497bc")}
+  if(p.skin===1)for(let d of [-1,1])box(d*12-2,2,4,11,1,"#fff1ce")
+  c.translate(0,Math.sin(t*2.4+p.color)*.75)
+  c.rotate(stride*.035)
+  const shell="M-29 -18 L-28 -42 Q-28 -50 -21 -46 L-10 -39 Q0 -41 10 -39 L22 -46 Q28 -50 28 -42 L30 -19 Q33 2 4 3 L-5 3 Q-30 2 -29 -18Z"
+  path(shell,color,4)
+  path(shell,gloss(0,-42,0,3,"#fff7d460","#ffffff00","#25104420","#1806376b"))
+  path("M-25 -32 L-25 -43 L-15 -37Z M16 -37 L25 -43 L25 -31Z","#372448")
+  path("M-22 -31 Q-10 -40 10 -36 Q-6 -35 -15 -30Z","#fff7d4b8")
+  // Wraparound visor with a violet rim and reflected cabin lights
+  box(-22,-32,51,31,15,gloss(0,-32,0,0,"#46516c","#252946","#78809f"),3)
+  box(-19,-29,46,25,12,gloss(-9,-30,3,-4,"#3f678c","#182845","#0e142e","#214e68"),2)
+  path("M-17 -21 Q-15 -29 -5 -28 L14 -28 L4 -24 Q-8 -25 -17 -19Z","#93dfff56")
+  box(-13,-26,10,2.8,1.4,"#eefeffae")
+  dot(-1,-25,1.3,"#ebfffa")
+  let blink=(t+p.color*.43)%4.6>4.45
+  for(let d of [-5,13]){
+    box(d,-22,5,blink?2:12,2.5,"#66f1ff")
+    box(d,-22,5,blink?2:5,2,"#f1ffff")
   }
-  box(-21, -31, 49, 28, 14, "#323453", 3.4);
-  box(-18, -29, 44, 21, 11, "#141e39");
-  path("M-16 -21 Q-14 -30 0 -28 L11 -28 L-5 -22Z", "#435788");
-  for (let d of [-4, 14]) {
-    box(d, -23, 5, 11, 3, "#8af8fa");
-    box(d, -23, 5, 4, 2, "#fff");
-  }
-  box(-31, -22, 9, 15, 4, "#b9c2d9", 3);
-  box(-29, -19, 4, 8, 2, "#616b90");
-  path("M-17 -33 Q-10 -38 3 -36 L-3 -34Z", "#fff7cc");
+  path("M2 -13 Q4 -10 6 -13 Q8 -10 10 -13","transparent")
+  c.strokeStyle="#adfaff";c.lineWidth=1.45;c.stroke(new Path2D("M2 -13 Q4 -10 6 -13 Q8 -10 10 -13"))
+  box(-32,-23,11,17,5,"#c9d5e4",3);box(-29,-20,5,10,2.5,"#495575")
+  dot(-26.5,-16,1.65,"#91f6ec")
   if (p.hat === 1)
     path(
       "M-12 -37 L-16 -51 L-6 -46 L0 -56 L6 -46 L16 -51 L12 -37Z",
@@ -187,7 +186,7 @@ function preloadDeck(){
  rendering=deck
  let worker
  try{
- worker=new Worker("painter.js?v=02")
+ worker=new Worker("painter.js?v=03")
  worker.onmessage=({data})=>{
  if(data.map===deck){layout?.can.close?.();layout=data}else data.can.close()
  worker.terminate()
@@ -215,18 +214,18 @@ function smooth(t) {
 }
 function actor(q, t) {
   const { x, y } = sprites.get(q.id) || q;
-  if(prefs.quality==="High"&&view==="play"){
+  const hidden=view==="play"&&remaining(q.cloakUntil)>0; if(!hidden&&prefs.quality==="High"&&view==="play"){
    ctx.save();ctx.translate(x,y);ctx.scale(1,-.42);ctx.globalAlpha=.14;pilot(ctx,0,-22,.67,q,t);ctx.restore()
   }
   if(remaining(q.glow)>0)for(let j=0;j<9;j++)dot(x+Math.sin(t*4+j)*32,y-20+Math.cos(t*4+j)*32,3,"#91ffdc")
-  ctx.globalAlpha = q.dead ? 0.53 : 1;
-  box(x - 20, y - 5, 40, 12, 6, "#14173288");
+  ctx.globalAlpha = hidden?.32:q.dead?.53:1;
+  if(!hidden)box(x - 20, y - 5, 40, 12, 6, "#14173288");
   pilot(ctx, x, y - 22, 0.67, q, t);
   ctx.font = "16px Lilita";
   ctx.textAlign = "center";
   ctx.lineWidth = 4;
   ctx.strokeStyle = ink;
-  const name=q.name+(prefs.colors==="Numbered"?" #"+(q.color+1):"");ctx.strokeText(name, x, y - 63);
+  const name=(hidden?"◌ ":"")+q.name+(prefs.colors==="Numbered"?" #"+(q.color+1):"");ctx.strokeText(name, x, y - 63);
   ctx.fillStyle = q.bad ? "#ff7f71" : q.id === me ? "#ffe292" : "#fff";
   ctx.fillText(name, x, y - 63);
   ctx.globalAlpha = 1;

@@ -22,6 +22,10 @@ const $ = (s) => document.querySelector(s),
   opts = {
     map: ["Kestrel", "Firefly", "Drifter"],
     traitors: [1, 2, 3],
+    impostors: ["Mixed", "Classic", "Invisible"],
+    cloak: [6, 4, 8, 10],
+    recharge: [30, 20, 40, 60],
+    voice: ["Optional", "Disabled"],
     speed: [1, 1.25, 1.5, 2],
     vision: [1, 0.75, 1.5, 2],
     cooldown: [20, 10, 15, 25, 30],
@@ -48,6 +52,10 @@ function floor(x,y,map){
  if(Math.abs(col)>2||Math.abs(row)>2||!cells.has(k))return false
  const u=x-col*480,v=y-row*360
  return Math.abs(u)<158&&Math.abs(v)<112||Math.abs(v)<46&&cells.has(k+Math.sign(u))||Math.abs(u)<49&&cells.has(k+10*Math.sign(v))
+}
+// Test the footprint along each axis so a pilot can slide along a bulkhead.
+function canStand(x,y){
+ return floor(x-11,y-7,deck)&&floor(x+11,y-7,deck)&&floor(x-11,y+7,deck)&&floor(x+11,y+7,deck)
 }
 function berth(i) {
   return {
@@ -171,12 +179,13 @@ $("#full").onclick = () =>
 $("#help").onclick = () =>
   pop(
     "Flight manual",
-    "<p>Gather 4–15 players. Share a room code or find a public ship. Keep the host tab active.</p><p>Move with WASD, arrows or the thumbstick. Press E at yellow consoles to finish jobs. Ghosts still have work to do. Report fallen pilots with R or call a meeting in Mess.</p><p>Impostors can eliminate nearby crew with Q, travel through grates and sabotage ship systems. Fix alarms at the marked console before time runs out. Vote the impostors out before they equal the crew.</p>" +
+    "<p>Gather 4–15 players. Share a room code or find a public ship. Keep the host tab active.</p><p>Move with WASD, arrows or the thumbstick. Press E at yellow consoles to finish jobs. Ghosts still have work to do. Report fallen pilots with R or call a meeting in Mess.</p><p>Invisible Impostors can press F or tap Invisible to vanish. Cloaking blocks elimination, venting and voice. Use Voice to opt in and hold V or Talk to speak.</p><p>Impostors can eliminate nearby crew with Q, travel through grates and sabotage ship systems. Fix alarms at the marked console before time runs out. Vote the impostors out before they equal the crew.</p>" +
       closeBtn,
   );
 function pop(title, body) {
   modal.innerHTML = "<h2>" + title + "</h2>" + body;
   modal.showModal();
+  modal.scrollTop=0;
 }
 function note(t) {
   let el = $("output");
@@ -187,7 +196,7 @@ function note(t) {
 }
 modal.onclose = () => (opened = -1);
 function home() {
-  ui.innerHTML = `<section id=home><h1>AMONG<span>SHADOWS</span></h1><div class=stack><div class=row><input id=nick maxlength=14 placeholder="Pilot name" aria-label="Pilot name" value="${esc(profile.name)}">${btn("Suit up", "suit()")}</div>${btn("Host game", "setup()", "hot")}${btn("Find public game", "browse()", "mint")}${btn("Join with code", "join()")}</div></section><footer>V 0.2 &nbsp; / &nbsp; ONLINE MULTIPLAYER</footer>`;
+  ui.innerHTML = `<section id=home><h1>AMONG<span>SHADOWS</span></h1><div class=stack><div class=row><input id=nick maxlength=14 placeholder="Pilot name" aria-label="Pilot name" value="${esc(profile.name)}">${btn("Suit up", "suit()")}</div>${btn("Host game", "setup()", "hot")}${btn("Find public game", "browse()", "mint")}${btn("Join with code", "join()")}</div></section><footer>V 0.3 &nbsp; / &nbsp; ONLINE MULTIPLAYER</footer>`;
   $("#nick").oninput = (e) => {
     profile.name = e.target.value;
     save();
@@ -279,6 +288,7 @@ function join() {
   };
 }
 function leave() {
+  sessionStorage.removeItem("activeShip");voiceOff();
   quitting=true; if(host)handoff(null,true);else link?.send({a:"quit"}); location.href = location.href.split("#")[0];
   location.reload();
 }
@@ -287,16 +297,17 @@ function waiting(t) {
   setTimeout(() => {
     if (!s && code)
       fail("Connection timed out. Check your network or room code.");
-  }, 32000);
+  }, 39500);
 }
 function fail(t) {
+  sessionStorage.removeItem("activeShip");voiceOff();
   if (!s) code = "";
   pop("Disconnected", "<p>" + esc(t) + "</p>" + btn("Main menu", "leave()"));
 }
 modal.oncancel = (e) => {
   if (code && !s) e.preventDefault();
 };
-const prefix = "as957-v2-",
+const prefix = "as957-v3-",
   net = (id, relay = false) => {
     // Use an explicit guest ID so joining does not need a separate HTTP ID request.
     const options = window.PEER_OPTIONS || {};
@@ -385,7 +396,7 @@ function create() {
   waiting("Opening " + code);
   leader=me=0;
   world = {
-    settings,leader:0,pub,title,ban:[],logs:[],round:0,
+    flight:crypto.randomUUID(),settings,leader:0,pub,title,ban:[],logs:[],round:0,
     phase: "lobby",
     players: [],
     log: [],
@@ -440,7 +451,7 @@ function bindRoom(restore){
         if(typeof v.ticket!=="string"||world.ban.includes(v.ticket))return c.send({error:"Access denied"})
         const old=world.players.find(p=>p.ticket===v.ticket)
         if(old&&old.id!==leader){
-         id=old.id;let stale=clients[id];clients[id]=c;stale?.close();old.offline=0;old.last=Date.now();sync();return
+         id=old.id;let stale=clients[id];clients[id]=c;stale?.close();old.offline=0;old.background=false;old.voice=null;old.saved=0;old.last=Date.now();sync();return
         }
         if(old||world.countdown||world.players.length>=world.settings.capacity||world.phase!=="lobby"&&world.settings.spectators!=="On")return c.send({error:"Room full or already playing"})
         clients[id]=c;add(id,v);return
@@ -450,6 +461,8 @@ function bindRoom(restore){
       if(!user)return
       user.last=Date.now()
       if(m.a==="ping"){c.send({pong:m.v});return}
+      if(m.a==="quality"){if(Number.isFinite(m.v))user.rtt=Math.min(5000,Math.max(0,m.v));return}
+      if(m.a==="resync"){c.fullAt=0;user.saved=0;sync();return}
       if(m.a==="quit"){drop(id);return}
       if(m.a!=="move"&&Date.now()-last<12)return
       if(m.a!=="move")last=Date.now()
@@ -545,14 +558,14 @@ function connect(pin) {
     });
     localBus.postMessage({ join: code, id });
     setTimeout(() => {
-      if (!link&&!host&&!quitting) {
+      if (!link&&!host&&!quitting&&code) {
         channel.close();
         connectRemote();
       }
     }, 700);
   } else connectRemote();
 }
-function connectRemote(relay = false) {
+function connectRemote(relay = false, retryDirect = true) {
   const node = (peer = net(undefined, relay));
   let established = false;
   function retry(reason) {
@@ -560,7 +573,12 @@ function connectRemote(relay = false) {
     peer = null;
     link = null;
     node.destroy();
-    if(recovering){retryRoom();return}
+    if(recovering){if(!relay&&reason!=="peer-unavailable")connectRemote(true);else retryRoom();return}
+    if(retryDirect&&!relay&&["Join timed out.","Channel failed.","peer-unavailable"].includes(reason)){
+      modal.querySelector("p").textContent="Retrying the room connection…";
+      setTimeout(()=>{if(!quitting&&!peer&&!link&&code)connectRemote(false,false)},700)
+      return
+    }
     if (relay) {
       fail(
         "Unable to reach this ship. Check the room code and try another network. " +
@@ -573,13 +591,13 @@ function connectRemote(relay = false) {
   }
   const timeout = setTimeout(
     () => retry("Join timed out."),
-    relay ? 17500 : 10500,
+    relay ? 15000 : 9500,
   );
   node.on("error", (e) => {
     if (!established) retry(e.type);
   });
   node.on("open", () => {
-    if (node !== peer || link || !code) return;
+    if (node !== peer || link || !code||quitting) return;
     const channel = (link = node.connect(prefix + code, {
       reliable: true,
       serialization: "json",
@@ -618,7 +636,7 @@ function add(id, v) {
     hat: +v.hat || 0,
     skin: +v.skin || 0,
     pet: +v.pet || 0,
-    ...berth(list.length),
+    invisible:false,cloakUntil:0,cloakReady:0, ...berth(list.length),
     tasks: [],
   });
   sync();
@@ -645,7 +663,9 @@ function sync() {
         p === self
           ? {...p,ticket:undefined}
           : {rematch:p.rematch,prepared:p.prepared,offline:p.offline,spectator:p.spectator,
-              id: p.id,glow:p.glow,
+              id:p.id,glow:p.glow,
+              invisible:w.phase==="end"||self.bad||self.dead?p.invisible:undefined,
+              cloakUntil:self.bad||self.dead?p.cloakUntil:undefined,
               name: p.name,
               hat: p.hat,
               pet: p.pet,
@@ -655,7 +675,7 @@ function sync() {
               bad: self.bad || self.dead || w.phase === "end" ? p.bad : false,
               vote: p.vote != null ? true : null,
               ...(w.phase === "play" &&
-              (p.inside ||
+              (p.inside || (cloaked(p)&&!self.dead&&!self.bad) ||
                 (p.dead && !self.dead) ||
                 (!self.dead && !visible(self, p, w)))
                 ? { hidden: true }
@@ -692,7 +712,7 @@ function resetPositions() {
       walk: false,
       inside: false,
       vote: null,
-      ready: Date.now() + world.settings.cooldown * 1000,
+      cloakUntil:0,cloakReady:Date.now()+5000,ready: Date.now() + world.settings.cooldown * 1000,
     });
   });
   Object.assign(world, {
@@ -761,7 +781,7 @@ function act(id, a, v) {
     w.phase = "lobby";
     w.log = [];w.alarm=null;w.lock=null;w.bodies=[];
     w.players.forEach((p, i) =>
-      Object.assign(p, { ...berth(i),prepared:false,rematch:false,spectator:false,bad: false, dead: false, tasks: [] }),
+      Object.assign(p, { ...berth(i),invisible:false,cloakUntil:0,cloakReady:0,prepared:false,rematch:false,spectator:false,bad: false, dead: false, tasks: [] }),
     );
   }
   if (
@@ -785,6 +805,12 @@ function act(id, a, v) {
     }
     for (let i = 0; i < w.settings.traitors; i++)
       pool.splice(rand(pool.length), 1)[0].bad = true;
+    const evil=w.players.filter(p=>p.bad)
+    const chosen=evil[rand(evil.length)]
+    for(const q of w.players){
+      q.invisible=q.bad&&(w.settings.impostors==="Invisible"||
+       (w.settings.impostors==="Mixed"&&q===chosen&&(evil.length>1||rand(2)===1)))
+    }
     resetPositions();
     w.phase = "intro";
     w.until = now + 4000;
@@ -816,6 +842,12 @@ function act(id, a, v) {
       grate = rooms.findIndex((_, i) => near(vent(i)));
     if(a==="job"&&idx===v&&!p.bad&&p.tasks.includes(v)){p.tasks=p.tasks.filter(i=>i!==v);if(w.settings.visual==="On")p.glow=now+1400}
     if (!p.dead) {
+      if(a==="cloak"&&p.bad&&p.invisible&&!p.inside&&now>=p.cloakReady){
+        p.cloakUntil=now+w.settings.cloak*1000
+        p.cloakReady=p.cloakUntil+w.settings.recharge*1000
+        p.saved=0
+      }
+      if(cloaked(p)&&["vent","kill","call","report","fix"].includes(a))return
       if (a === "vent" && p.bad && grate >= 0) {
         if (p.inside && Number.isInteger(v) && v >= 0 && v < rooms.length&&ventTargets(grate).includes(v))
           Object.assign(p, vent(v));
@@ -837,7 +869,7 @@ function act(id, a, v) {
           (a === "report" && report) ||
           (a === "call" && p.calls && now>=w.emergencyAt && near(pos(4)) && w.alarm == null)
         ) {
-          if (a === "call") p.calls--;
+          if (a === "call") p.calls--;for(let q of w.players)q.cloakUntil=0;
           Object.assign(w, {
             phase: "meeting",
             reason:
@@ -877,7 +909,7 @@ setInterval(() => {
     let dirty = false;
     const lobby = w.phase === "lobby";
     for (let p of w.players) {
-      if(p.offline||p.spectator)continue
+      if(p.offline||p.spectator)continue; if(p.cloakUntil&&n>=p.cloakUntil){p.cloakUntil=0;dirty=true}
       if(p.inside)p.ready+=50
       let step = 9 * w.settings.speed*(w.alarm===9?.55:1);
       if (p.walk) dirty = true;
@@ -892,9 +924,9 @@ setInterval(() => {
         p.y = Math.max(-105, Math.min(135, y));
         continue;
       }
-      if(!p.dead&&w.lock!=null&&inRoom(p,w.lock)!==inRoom({x,y},w.lock))continue;recordRoom(p);if (floor(x, p.y, w.settings.map) || (p.dead && Math.abs(x) < 1130))
+      if(!p.dead&&w.lock!=null&&inRoom(p,w.lock)!==inRoom({x,y},w.lock))continue;recordRoom(p);if (canStand(x,p.y) || (p.dead && Math.abs(x) < 1130))
         p.x = x;
-      if (floor(p.x, y, w.settings.map) || (p.dead && Math.abs(y) < 840))
+      if (canStand(p.x,y) || (p.dead && Math.abs(y) < 840))
         p.y = y;
     }
     if (!lobby) check();
@@ -912,7 +944,10 @@ function remaining(t) {
   return Math.max(0, Math.ceil((t - Date.now() - offset) / 1000));
 }
 function receive(m) {
-  if(m.delta){m={...s,...m};delete m.delta}
+  if(m.delta){
+    if(!s||s.flight!==m.flight||m.serial!==s.serial+1){resyncCount++;send("resync");return}
+    m={...s,...m};delete m.delta
+  }
   if(networkPacket(m))return;setDeck(m.settings.map);
   let changed = view !== m.phase,
     old = player;
@@ -926,6 +961,8 @@ function receive(m) {
   me = s.me;
   player = s.players.find((p) => p.id === me);
   offset = m.now - Date.now();observe(changed);
+  if(sessionStorage.activeShip!==code)sessionStorage.activeShip=code;
+  if(!changed&&s.phase==="play"&&player.cloakUntil!==old?.cloakUntil)chime(player.cloakUntil?[440,330,220]:[220,330,440]);
   if (changed) {
     modal.close();
     view = s.phase;
@@ -1034,12 +1071,12 @@ function receive(m) {
       (view === "verdict"
         ? "<section class='panel verdict'><h2>"
         : "<section class=panel><h2>") +
-      (intro ? (p.bad ? "Impostor" : "Crew") : esc(s.reason)) +
+      (intro ? (p.bad ? (p.invisible?"Invisible Impostor":"Classic Impostor") : "Crew") : esc(s.reason)) +
       "</h2>" +
       (intro
         ? "<p>" +
           (p.bad
-            ? "Blend in. Sabotage the ship."
+            ? (p.invisible?"Press Invisible or F to vanish. You cannot eliminate or vent while hidden.":"Blend in. Sabotage the ship.")
             : "Finish your tasks. Find the impostors.") +
           "</p>"
         : "") +
@@ -1077,6 +1114,11 @@ function hud() {
     g = rooms.findIndex((_, i) => near(vent(i))),
     a = btn("Map", "mapView()");
   update($("#hud"),taskLine(p));
+  if(!p.dead&&p.bad&&p.invisible&&!p.inside){
+    const hidden=remaining(p.cloakUntil),wait=remaining(p.cloakReady)
+    a+=hidden?'<button disabled>Hidden '+hidden+'s</button>':wait?'<button disabled>Invisible '+wait+'s</button>':btn("Invisible","send(&quot;cloak&quot;)","mint")
+    if(hidden){update($("#actions"),a);return}
+  }
   if (p.inside)
     a = btn("Travel", "vents()", "mint") + btn("Exit", "send('vent')");
   else {
@@ -1145,6 +1187,7 @@ onkeydown = (e) => {
     toggleChat();
     return;
   }
+  if(e.key.toLowerCase()==="f"&&player?.invisible&&view==="play"){send("cloak");return}
   let k = keyMap(e.key.toLowerCase());
   keys[k] = 1;
   let action = {
@@ -1155,7 +1198,7 @@ onkeydown = (e) => {
   }[k];
   if (action)
     [...document.querySelectorAll("#actions button")]
-      .find((b) => new RegExp("^(" + action + ")$").test(b.textContent))
+      .find((b) => new RegExp("^(" + action + ")$").test(b.dataset.action||b.textContent))
       ?.click();
   motion();
 };
@@ -1196,6 +1239,10 @@ setInterval(() => {
   tickUI();
 }, 120);
 home();applyPrefs();translateMenu();
+const resumeCode=sessionStorage.activeShip
+if(/^[A-Z]{6}$/.test(resumeCode)&&performance.getEntriesByType("navigation")[0]?.type==="reload"){
+  sessionStorage.removeItem("activeShip");connect(resumeCode)
+}else
 if (/^#[A-Za-z]{6}$/.test(location.hash)) {
   let pin = location.hash.slice(1);
   join();

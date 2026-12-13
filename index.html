@@ -6,10 +6,11 @@
   /><title>Among Shadows</title
   ><link rel="stylesheet" href="font.css" /><link
     rel="stylesheet"
-    href="style.css?v=02"
+    href="style.css?v=03"
   />
   <canvas id="sky"></canvas>
   <main id="ui"></main>
+  <div id="comms"><button hidden id="voiceControl" onclick="voiceMenu()">Voice</button><button hidden id="holdVoice">Talk</button></div>
   <div id="telemetry"></div><aside><button aria-label="Settings" onclick="settings()">⚙</button>
     <button id="sound" aria-label="Sound"></button
     ><button id="full" aria-label="Fullscreen">⛶</button
@@ -18,8 +19,11 @@
   <dialog id="modal"></dialog>
   <output hidden></output>
   <script src="peer.js"></script>
-  <script src="shadow.js?v=02"></script><script src="systems.js?v=02"></script><script src="cockpit.js?v=02"></script>
-  <script src="game.js?v=02"></script>
-  <script src="hull.js?v=02"></script>
-  <script src="art.js?v=02"></script>
+  <script src="shadow.js?v=03"></script><script src="systems.js?v=03"></script><script src="cockpit.js?v=03"></script>
+  <script src="voice.js?v=03"></script>
+  <script src="game.js?v=03"></script>
+  <script src="hull.js?v=03"></script>
+  <script src="art.js?v=03"></script>
+  <script src="locale.js?v=03"></script>
+  <script>installRadio()</script>
 </html>
