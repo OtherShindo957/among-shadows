@@ -104,7 +104,7 @@ function maintain(w,n){
  for(let p of w.players){
  if(p.id===leader)continue
  if(p.offline&&n>p.offline){drop(p.id);return true}
- if(!p.offline&&n-p.last>15000){delete clients[p.id];reserve(p.id);return true}
+ if(!p.offline&&n-p.last>(p.background?60000:15000)){delete clients[p.id];reserve(p.id);return true}
  }
  if(w.phase!=="lobby"&&w.phase!=="play"&&n-lastSnapshot>=2500){
  lastSnapshot=n;for(let c of Object.values(clients))c.send({keepalive:true})}

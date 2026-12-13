@@ -412,7 +412,7 @@ output {
 #comms{position:fixed;right:3%;top:calc(3% + 175px);display:flex;flex-direction:column;gap:9px;align-items:flex-end;pointer-events:none}
 #comms button{pointer-events:auto;font-size:15px;padding:8px 12px}
 #holdVoice{touch-action:none;background:#2b756f}
-#voice.red{background:#d43e51}
+#voiceControl.red{background:#d43e51}
 @media(max-width:650px){#comms{top:calc(3% + 140px)}#actions{gap:5px}#actions button{font-size:13px}#hud{max-width:50vw}}
 @media(max-height:500px){#comms{top:auto;right:auto;left:2%;bottom:42%;flex-direction:row}#actions{max-width:70vw}}
 #camScreen,#medical{display:block;width:100%;border:2px solid #677fa0;border-radius:10px;background:#10182d}

@@ -4,7 +4,7 @@ const radio={node:null,stream:null,input:null,links:new Map(),muted:new Set(),
  mode:'Push to talk',pressed:false,level:1,busy:false,key:'',message:'',epoch:0}
 function radioOpen(){
  return !!(radio.stream&&s&&!recovering&&!quitting&&!document.hidden&&!player.spectator&&
-  s.settings.voice==='Optional'&&Date.now()-lastSeen<4500&&
+  s.settings.voice==='Optional'&&(host||Date.now()-lastSeen<4500)&&
   (radio.mode==='Open mic'||radio.mode==='Push to talk'&&radio.pressed))
 }
 function voiceMenu(){
@@ -93,7 +93,7 @@ function mixRadio(){
  for(const t of radio.stream.getAudioTracks())t.enabled=live
  for(const slot of radio.links.values()){
   const q=s?.radio?.find(o=>o.id===slot.id&&o.key===slot.key)
-  const allowed=q&&q.gain>0&&!recovering&&!quitting&&!document.hidden&&Date.now()-lastSeen<4500
+  const allowed=q&&q.gain>0&&!recovering&&!quitting&&!document.hidden&&(host||Date.now()-lastSeen<4500)
   slot.out.gain.value=allowed&&live?q.gain:0
   if(slot.volume){
    slot.volume.gain.value=allowed&&!radio.muted.has(q.id)?radio.level:0
@@ -113,7 +113,7 @@ function voiceOff(reason=''){
 }
 function voiceTick(){
  const allowed=s&&s.settings.voice==='Optional'&&!player?.spectator&&!quitting
- const control=$('#voice'),hold=$('#holdVoice')
+ const control=$('#voiceControl'),hold=$('#holdVoice')
  if(!control||!hold)return
  control.hidden=!allowed;hold.hidden=!allowed||!radio.stream||radio.mode!=='Push to talk'
  if(!allowed){if(radio.stream)voiceOff();return}
