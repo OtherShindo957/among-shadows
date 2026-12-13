@@ -21,16 +21,18 @@ async function test(touch){
  await p.fill('#nick',touch?'Touch':'Desktop')
  if(touch){await click("Join with code");await p.fill("#pin","SKYLAB");await click("Join")}
  else{await click("Host game");await click("Create")}
- await p.locator("#info,dialog h2:text-is('Disconnected')").first().waitFor({timeout:40000})
+ await p.locator("#info,dialog h2:text-is('Disconnected')").first().waitFor({timeout:45000})
  if(await p.locator('#info').count())break
+ if(attempt===2)throw Error(await p.locator("dialog").innerText())
  console.log("Retry",await p.locator('dialog').innerText())
  await p.waitForTimeout(4500)
  }
  console.log('Attempt',touch,await p.locator('body').innerText().then(t=>t.slice(0,160)))
- await p.waitForFunction(()=>document.querySelector('#info')?.textContent.includes('2/15'),null,{timeout:68000})
+ await p.waitForFunction(()=>document.querySelector('#info')?.textContent.includes('2/15'),null,{timeout:115000})
  console.log("Connected via",await p.evaluate(()=>host?clients[1]?.type:link?.type))
  await click('Voice');await click('Enable microphone')
  await p.waitForFunction(()=>[...radio.links.values()].some(v=>v.receiver),null,{timeout:65000})
+ assert(await p.evaluate(()=>radio.mode==="Push to talk"&&!radio.stream.getAudioTracks()[0].enabled))
  await p.selectOption('dialog select',{label:'Open mic'})
  await click("Back")
  await p.waitForFunction(async()=>{

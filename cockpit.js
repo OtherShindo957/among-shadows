@@ -25,7 +25,7 @@ function rebind(el){
  if(!/^[a-z0-9]{8}$/.test(value)||new Set(value).size!==8){el.value=prefs.bind;alert('Use eight different letters or digits.');return}
  pref("bind",value)
 }
-function pref(k,v){prefs[k]=k==="fps"?+v:v;localStorage.asOptions=JSON.stringify(prefs);applyPrefs();if(!view&&k==="locale"){home();translateMenu()}}
+function pref(k,v){prefs[k]=k==="fps"?+v:v;localStorage.asOptions=JSON.stringify(prefs);applyPrefs();if(!view&&k==="locale"){home();translateMenu()}if(k==="locale")languageChanged()}
 function translateMenu(){
  if(prefs.locale!=="Español"||!$("#home"))return
  $("#nick").placeholder="Nombre"
@@ -60,7 +60,7 @@ function tickUI(){
  if(s.alarm!=null&&Date.now()>alarmTime){alarmTime=Date.now()+2400;chime([195,247])}
  }
  const el=$('#telemetry')
- if(el)el.textContent=prefs.debug==="Off"?"":hz+" FPS"+(prefs.debug==="Network"?" · "+(host?"HOST":ping+" ms · "+missed+" pending")+" · "+(s?.backups?.length||0)+" backups":"")
+ if(el)el.textContent=prefs.debug==="Off"?"":hz+" FPS"+(prefs.debug==="Network"?" · "+(host?"HOST":ping+" ms · "+missed+" pending · "+resyncCount+" resyncs")+" · "+(s?.backups?.length||0)+" backups":"")
 }
 function frameBudget(ms){
  if(prefs.fps&&ms-lastFrame<1000/prefs.fps-.7)return false

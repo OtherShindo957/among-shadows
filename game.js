@@ -175,7 +175,7 @@ $("#full").onclick = () =>
 $("#help").onclick = () =>
   pop(
     "Flight manual",
-    "<p>Gather 4–15 players. Share a room code or find a public ship. Keep the host tab active.</p><p>Move with WASD, arrows or the thumbstick. Press E at yellow consoles to finish jobs. Ghosts still have work to do. Report fallen pilots with R or call a meeting in Mess.</p><p>Impostors can eliminate nearby crew with Q, travel through grates and sabotage ship systems. Fix alarms at the marked console before time runs out. Vote the impostors out before they equal the crew.</p>" +
+    "<p>Gather 4–15 players. Share a room code or find a public ship. Keep the host tab active.</p><p>Move with WASD, arrows or the thumbstick. Press E at yellow consoles to finish jobs. Ghosts still have work to do. Report fallen pilots with R or call a meeting in Mess.</p><p>Invisible Impostors can press F or tap Invisible to vanish. Cloaking blocks elimination, venting and voice. Use Voice to opt in and hold V or Talk to speak.</p><p>Impostors can eliminate nearby crew with Q, travel through grates and sabotage ship systems. Fix alarms at the marked console before time runs out. Vote the impostors out before they equal the crew.</p>" +
       closeBtn,
   );
 function pop(title, body) {
@@ -292,7 +292,7 @@ function waiting(t) {
   setTimeout(() => {
     if (!s && code)
       fail("Connection timed out. Check your network or room code.");
-  }, 32000);
+  }, 39500);
 }
 function fail(t) {
   sessionStorage.removeItem("activeShip");voiceOff();
@@ -446,7 +446,7 @@ function bindRoom(restore){
         if(typeof v.ticket!=="string"||world.ban.includes(v.ticket))return c.send({error:"Access denied"})
         const old=world.players.find(p=>p.ticket===v.ticket)
         if(old&&old.id!==leader){
-         id=old.id;let stale=clients[id];clients[id]=c;stale?.close();old.offline=0;old.last=Date.now();sync();return
+         id=old.id;let stale=clients[id];clients[id]=c;stale?.close();old.offline=0;old.background=false;old.voice=null;old.saved=0;old.last=Date.now();sync();return
         }
         if(old||world.countdown||world.players.length>=world.settings.capacity||world.phase!=="lobby"&&world.settings.spectators!=="On")return c.send({error:"Room full or already playing"})
         clients[id]=c;add(id,v);return
@@ -560,7 +560,7 @@ function connect(pin) {
     }, 700);
   } else connectRemote();
 }
-function connectRemote(relay = false) {
+function connectRemote(relay = false, retryDirect = true) {
   const node = (peer = net(undefined, relay));
   let established = false;
   function retry(reason) {
@@ -569,6 +569,11 @@ function connectRemote(relay = false) {
     link = null;
     node.destroy();
     if(recovering){if(!relay&&reason!=="peer-unavailable")connectRemote(true);else retryRoom();return}
+    if(retryDirect&&!relay&&["Join timed out.","Channel failed.","peer-unavailable"].includes(reason)){
+      modal.querySelector("p").textContent="Retrying the room connection…";
+      setTimeout(()=>{if(!quitting&&!peer&&!link&&code)connectRemote(false,false)},700)
+      return
+    }
     if (relay) {
       fail(
         "Unable to reach this ship. Check the room code and try another network. " +
@@ -581,7 +586,7 @@ function connectRemote(relay = false) {
   }
   const timeout = setTimeout(
     () => retry("Join timed out."),
-    relay ? 17500 : 10500,
+    relay ? 15000 : 9500,
   );
   node.on("error", (e) => {
     if (!established) retry(e.type);
@@ -935,7 +940,7 @@ function remaining(t) {
 }
 function receive(m) {
   if(m.delta){
-    if(!s||s.flight!==m.flight||m.serial!==s.serial+1){send("resync");return}
+    if(!s||s.flight!==m.flight||m.serial!==s.serial+1){resyncCount++;send("resync");return}
     m={...s,...m};delete m.delta
   }
   if(networkPacket(m))return;setDeck(m.settings.map);
@@ -1188,7 +1193,7 @@ onkeydown = (e) => {
   }[k];
   if (action)
     [...document.querySelectorAll("#actions button")]
-      .find((b) => new RegExp("^(" + action + ")$").test(b.textContent))
+      .find((b) => new RegExp("^(" + action + ")$").test(b.dataset.action||b.textContent))
       ?.click();
   motion();
 };

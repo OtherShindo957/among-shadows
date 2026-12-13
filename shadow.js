@@ -1,6 +1,6 @@
 // The signaling service arbitrates ownership of the six-letter room ID.
 // Two standbys receive private state. This is a trust-based game.
-const latencies=[];let leader=0,backup=null,quitting=false,recovering=false,recoveryStart=0,
+const latencies=[];let resyncCount=0,leader=0,backup=null,quitting=false,recovering=false,recoveryStart=0,
 lastSeen=0,ping=0,missed=0,pings=0,watch=0,preferred=null,retries=0
 const ticket=sessionStorage.flightTicket||=crypto.randomUUID()
 function cloaked(p){return p.bad&&p.invisible&&!p.dead&&p.cloakUntil>Date.now()}
