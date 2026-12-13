@@ -43,6 +43,7 @@ function client(){
 const all=Array.from({length:4},client),[a,b,c,d]=all
 for(let [map,count] of [['Kestrel',14],['Firefly',18],['Drifter',22]]){
  assert.equal(a('setDeck("'+map+'");rooms.length'),count)
+ assert(a('rooms.every((_,i)=>[station(i),vent(i),pos(i)].every(p=>canStand(p.x,p.y)))'))
  assert.equal(a(`(()=>{let visited=new Set([4]);for(let i of visited){for(let j=0;j<rooms.length;j++)if(sight(pos(i),pos(j),deck))visited.add(j)}return visited.size})()`),count)
 }
 a("create()");run(100)

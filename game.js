@@ -53,6 +53,10 @@ function floor(x,y,map){
  const u=x-col*480,v=y-row*360
  return Math.abs(u)<158&&Math.abs(v)<112||Math.abs(v)<46&&cells.has(k+Math.sign(u))||Math.abs(u)<49&&cells.has(k+10*Math.sign(v))
 }
+// Test the footprint along each axis so a pilot can slide along a bulkhead.
+function canStand(x,y){
+ return floor(x-11,y-7,deck)&&floor(x+11,y-7,deck)&&floor(x-11,y+7,deck)&&floor(x+11,y+7,deck)
+}
 function berth(i) {
   return {
     x: ((i % 5) - 2) * 87,
@@ -181,6 +185,7 @@ $("#help").onclick = () =>
 function pop(title, body) {
   modal.innerHTML = "<h2>" + title + "</h2>" + body;
   modal.showModal();
+  modal.scrollTop=0;
 }
 function note(t) {
   let el = $("output");
@@ -919,9 +924,9 @@ setInterval(() => {
         p.y = Math.max(-105, Math.min(135, y));
         continue;
       }
-      if(!p.dead&&w.lock!=null&&inRoom(p,w.lock)!==inRoom({x,y},w.lock))continue;recordRoom(p);if (floor(x, p.y, w.settings.map) || (p.dead && Math.abs(x) < 1130))
+      if(!p.dead&&w.lock!=null&&inRoom(p,w.lock)!==inRoom({x,y},w.lock))continue;recordRoom(p);if (canStand(x,p.y) || (p.dead && Math.abs(x) < 1130))
         p.x = x;
-      if (floor(p.x, y, w.settings.map) || (p.dead && Math.abs(y) < 840))
+      if (canStand(p.x,y) || (p.dead && Math.abs(y) < 840))
         p.y = y;
     }
     if (!lobby) check();

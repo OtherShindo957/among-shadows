@@ -8,6 +8,8 @@ const labelsES={
  'Select a room for details.':'Elige una sala para ver detalles.','Security has cameras, vitals and door logs.':'En Seguridad hay cámaras, signos vitales y registros de puertas.',Security:'Seguridad'
 }
 jobNames.forEach((v,i)=>labelsES[v]='Cebar bomba|Alinear antena|Clasificar muestras|Conectar red|Escanear pase|Sintonizar radio|Ordenar cajas|Limpiar filtros|Igualar pulso|Desbloquear terminal|Enfriar reactor|Acoplar nave|Trazar ruta|Indexar archivos|Regar plantas|Mezclar refrigerante|Buscar señales|Cambiar fusible|Equilibrar carga|Ajustar relojes|Abrir caja fuerte|Llenar tanques|Reparar casco|Quitar interferencias|Sincronizar órbita'.split('|')[i])
+const roomLabels='Motor|Puente|Laboratorio|Energía|Comedor|Comunicaciones|Carga|Oxígeno|Enfermería|Seguridad|Reactor|Muelle|Navegación|Archivos|Jardines|Refrigeración|Radar|Taller|Almacén|Camarotes|Cámara|Hangar'.split('|')
+deckNames.forEach((room,i)=>labelsES[room]=roomLabels[i])
 const originals=new WeakMap()
 function localize(root){
  if(root.nodeType===1){
@@ -28,6 +30,9 @@ function localize(root){
  if(!es&&parent.id==='crew')es=t.replace(/^Crew /,'Equipo ')
  if(!es&&parent.id==='title')es=t.replace(/^Room /,'Sala ')
  if(!es&&parent.id==='hud')es=t.replace('Crew','Tripulación').replace('Classic Impostor','Impostor clásico').replace('Invisible Impostor','Impostor invisible').replace(' jobs',' tareas')
+ if(parent.id==='hud'||parent.closest('.atlas')||parent.id==='readout'){
+  es=(es||t).split(' · ').map(x=>deckNames.includes(x)?labelsES[x]:x).join(' · ')
+ }
  if(!es&&parent.id==='hint')es=t.replace('Heaviest first','De mayor a menor').replace('Tune MHz','Ajusta MHz').replace('Distribute equally','Reparte por igual').replace('Stop within 7 of','Para a menos de 7 de').replace('Pressure','Presión').replace('Dish','Antena').replace('Satellite','Satélite').replace('Sample','Muestra').replace('even or odd?','¿par o impar?').replace('Connect ','Conecta ').replace('Enter ','Introduce ').replace('Cool to','Enfría a').replace('Center on zero','Centra en cero').replace('Memorize','Memoriza').replace('Mix 2 blue for 1 red · Fill 9 units','Mezcla 2 azules por 1 rojo hasta 9 unidades').replace('Balance 22 kg','Equilibra 22 kg').replace('Turn dial to','Gira hasta').replace('then lock','y fija').replace('Fill exactly','Llena exactamente').replace('Reach speed 3 and phase 0','Alcanza velocidad 3 y fase 0')
  if(!es||es===t)return
  if(parent.tagName==='OPTION'&&!parent.hasAttribute('value'))parent.value=t
