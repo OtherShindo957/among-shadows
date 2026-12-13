@@ -1,0 +1,45 @@
+// One independent Chromium process on each runner, fake audio only.
+// A run-specific signaling namespace keeps these sessions out of the game directory.
+const {chromium}=require("playwright-core"),crypto=require("node:crypto"),assert=require("node:assert/strict")
+const touch=process.env.DEVICE==="touch"
+const tag=crypto.createHash("sha256").update(process.env.GITHUB_RUN_ID+"-"+process.env.GITHUB_RUN_ATTEMPT).digest("hex").slice(0,24)
+const url='http://127.0.0.1:8111/index.html'
+async function test(){
+ const b=await chromium.launch({channel:"chrome",args:["--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream","--autoplay-policy=no-user-gesture-required"]})
+ try{
+ const p=await b.newPage({viewport:touch?{width:390,height:844}:{width:1280,height:800},hasTouch:touch,isMobile:touch})
+ p.on("pageerror",e=>console.error("Page error",e.message))
+ await p.route("**/game.js*",async route=>{
+ const src=await route.fetch()
+ await route.fulfill({response:src,body:(await src.text()).replace('as957-v3-', 'test-'+tag+'-').replace('waiting("Opening " + code)','code="SKYLAB";waiting("Opening " + code)')})
+ })
+ p.setDefaultTimeout(25000)
+ const click=name=>p.getByRole("button",{name,exact:true}).click()
+ for(let attempt=0;attempt<6;attempt++){
+ await p.goto(url)
+ await p.fill('#nick',touch?'Touch':'Desktop')
+ if(touch){await click("Join with code");await p.fill("#pin","SKYLAB");await click("Join")}
+ else{await click("Host game");await click("Create")}
+ await p.locator("#info,dialog h2:text-is('Disconnected')").first().waitFor({timeout:40000})
+ if(await p.locator('#info').count())break
+ console.log("Retry",await p.locator('dialog').innerText())
+ await p.waitForTimeout(4500)
+ }
+ await p.waitForFunction(()=>document.querySelector('#info')?.textContent.includes('2/15'),null,{timeout:145000})
+ console.log("Connected via",await p.evaluate(()=>host?clients[1].type:link.type))
+ await click('Voice');await click('Enable microphone')
+ await p.waitForFunction(()=>[...radio.links.values()].some(v=>v.receiver),null,{timeout:65000})
+ await p.selectOption('dialog select',{label:'Open mic'})
+ await click("Back")
+ await p.waitForFunction(async()=>{
+ const slot=[...radio.links.values()][0]
+ if(!slot)return false
+ return [...(await slot.call.peerConnection.getStats()).values()].some(v=>v.type==='inbound-rtp'&&v.kind==='audio'&&v.totalAudioEnergy>0)
+ },null,{timeout:30000})
+ console.log("Received synthetic audio from the other runner")
+ if(touch){await click("Ready");await p.waitForFunction(()=>s.log.some(t=>t.endsWith("confirmed")));await p.waitForTimeout(2000)}
+ else{await p.waitForFunction(()=>s.players[1]?.prepared);await click("Chat");await p.fill("form input","confirmed");await click("Send");await p.waitForTimeout(2000)}
+ console.log("Peer ready and lobby chat verified")
+ }finally{await b.close()}
+}
+test().catch(e=>{console.error(e);process.exitCode=1})

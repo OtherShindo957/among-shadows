@@ -1,22 +1,38 @@
 // The signaling service arbitrates ownership of the six-letter room ID.
 // Two standbys receive private state. This is a trust-based game.
-let leader=0,backup=null,quitting=false,recovering=false,recoveryStart=0,
+const latencies=[];let leader=0,backup=null,quitting=false,recovering=false,recoveryStart=0,
 lastSeen=0,ping=0,missed=0,pings=0,watch=0,preferred=null,retries=0
 const ticket=sessionStorage.flightTicket||=crypto.randomUUID()
+function cloaked(p){return p.bad&&p.invisible&&!p.dead&&p.cloakUntil>Date.now()}
 function standbys(){
  return world.players.filter(p=>p.id!==leader&&!p.offline&&!p.spectator)
- .sort((a,b)=>a.id-b.id).slice(0,2).map(p=>p.id)
+ .sort((a,b)=>score(a)-score(b)||a.id-b.id).slice(0,2).map(p=>p.id)
 }
+function score(p){return Math.round((p.rtt??120)/50)*50+(p.drops||0)*300+(p.background?1000:0)}
 function enrich(m,p){
  const w=world
+ m.radio=[]
+ if(p.voice&&w.settings.voice!=="Disabled"&&!p.spectator){
+  for(let q of w.players){
+   if(q===p||!q.voice||q.offline||q.spectator)continue
+   let gain=0,pan=0
+   if(w.phase==="lobby"||w.phase==="end"||w.phase==="meeting"&&!!p.dead===!!q.dead)gain=1
+   if(w.phase==="play"&&!!p.dead===!!q.dead&&!cloaked(q)&&!cloaked(p)&&!q.inside&&!p.inside){
+    gain=Math.max(0,1-dist(p,q)/420)
+    if(!p.dead&&!sight(p,q,w.settings.map))gain*=.18
+    if(gain>0)pan=Math.max(-1,Math.min(1,(q.x-p.x)/350))
+   }
+   m.radio.push({id:q.id,key:q.voice,gain:+gain.toFixed(2),pan:+pan.toFixed(2)})
+  }
+ }
  if(m.backups.includes(p.id)&&(Date.now()-(p.saved||0)>480||!["play","lobby"].includes(w.phase)||p.savedCount!==w.players.length||p.savedPhase!==w.phase)){
   p.savedCount=w.players.length;p.saved=Date.now();p.savedPhase=w.phase
   m.recovery={state:structuredClone(w),time:Date.now(),seq}
  }
  if(w.phase==='meeting'&&w.settings.anonymous==='No')m.ballots=w.players.map(q=>q.vote)
  if(w.phase==='play'&&w.alarm!==5&&inRoom(p,9)&&!p.dead){
- const crew=w.players.filter(q=>!q.spectator&&!q.inside)
- m.monitor={logs:w.logs,vitals:crew.map(q=>[q.name,q.dead]),counts:rooms.map((_,i)=>crew.filter(q=>!q.dead&&inRoom(q,i)).length),cameras:crew.filter(q=>!q.dead&&[1,4,6,10].some(i=>inRoom(q,i))).map(q=>[q.name,q.color,q.x,q.y])}
+ const crew=w.players.filter(q=>!q.spectator&&!q.inside&&!q.offline&&!cloaked(q))
+ m.monitor={logs:w.logs,vitals:w.players.filter(q=>!q.spectator).map(q=>[q.name,q.dead,q.color,q.id]),counts:rooms.map((_,i)=>crew.filter(q=>!q.dead&&inRoom(q,i)).length),cameras:crew.filter(q=>!q.dead&&[1,4,6,10].some(i=>inRoom(q,i))).map(q=>({name:q.name,color:q.color,x:q.x,y:q.y,skin:q.skin,hat:q.hat,pet:q.pet,face:q.face,walk:q.walk}))}
  }
  if(p.spectator){let q=w.players.find(q=>q.id===p.target&&!q.spectator)||w.players.find(q=>!q.spectator)
  if(q)Object.assign(m.players.find(a=>a.id===p.id),{x:q.x,y:q.y,inside:true})}
@@ -24,7 +40,7 @@ function enrich(m,p){
 function networkPacket(m){
  if(m.error){quitting=true;fail(m.error);return true}
  lastSeen=Date.now()
- if(m.pong){ping=lastSeen-m.pong;missed=Math.max(0,missed-1);return true}
+ if(m.pong){ping=Math.max(0,lastSeen-m.pong);missed=Math.max(0,missed-1);latencies.push(ping);if(latencies.length>20)latencies.shift();send("quality",ping);return true}
  if(m.transfer!=null){preferred=m.transfer;backup=m.recovery||backup;setTimeout(recover,100);return true}
  if(!m.settings)return true
  if(m.recovery){backup=m.recovery;delete m.recovery}
@@ -57,7 +73,7 @@ function retryRoom(){
  const claim=backup&&(preferred==null||preferred===me||retries>1)&&priority>=0&&retries%2===0
  retries++
  setTimeout(()=>{
- if(!recovering||quitting||link||host)return
+ if(!recovering||quitting||link||host||peer)return
  if(claim)bindRoom(true)
  else connect(code)
  },claim?350+priority*1900:1200)
@@ -65,17 +81,18 @@ function retryRoom(){
 function restoreRoom(){
  const b=backup;world=b.state;seq=b.seq;leader=world.leader=me;clients={}
  const now=Date.now(),delta=now-b.time
- for(let k of ['until','sabotage','emergencyAt','discuss','countdown'])if(world[k])world[k]+=delta
+ for(let k of ['until','sabotage','emergencyAt','discuss','countdown','pairUntil'])if(world[k])world[k]+=delta
  for(let p of world.players){
- if(p.ready)p.ready+=delta
- p.saved=0;p.walk=false;p.dx=p.dy=0;p.last=now;p.offline=p.id===me?0:now+60000
+ for(let k of ["ready","cloakUntil","cloakReady","glow","chat","moved"])if(p[k])p[k]+=delta
+ if(p.offline)p.offline+=delta
+ p.saved=0;p.walk=false;p.dx=p.dy=0;p.last=now;p.offline=p.id===me?0:p.offline||now+60000
  }
  world.countdown=0;backup=null;preferred=null;lobbyKey="";setDeck(world.settings.map);sync();note("You are the new host")
 }
 function reserve(id){
  let p=world.players.find(x=>x.id===id)
  if(!p)return
- p.offline=Date.now()+60000;p.walk=false;p.prepared=false;world.countdown=0;sync()
+ p.drops=(p.drops||0)+1;p.offline=Date.now()+60000;p.walk=false;p.prepared=false;world.countdown=0;sync()
 }
 function drop(id,reason){
  const c=clients[id];delete clients[id]
@@ -89,6 +106,8 @@ function maintain(w,n){
  if(p.offline&&n>p.offline){drop(p.id);return true}
  if(!p.offline&&n-p.last>15000){delete clients[p.id];reserve(p.id);return true}
  }
+ if(w.phase!=="lobby"&&w.phase!=="play"&&n-lastSnapshot>=2500){
+ lastSnapshot=n;for(let c of Object.values(clients))c.send({keepalive:true})}
  if(w.phase==='lobby'&&w.countdown&&n>=w.countdown){w.countdown=0;act(leader,'launch');return true}
  if(w.phase==='play'&&[9,11,12].includes(w.alarm)&&n>=w.until){w.alarm=null;w.lock=null;sync()}
  if(w.phase==='play'&&w.alarm===10&&w.repairs?.length&&n>w.pairUntil){w.repairs=[];sync()}
@@ -101,6 +120,11 @@ setInterval(()=>{
 },2000)
 function extraAction(p,a,v){
  let w=world,admin=p.id===leader,q=w.players.find(x=>x.id===v),bay=w.phase==='lobby'
+ if(a==="presence"){p.background=!!v;return true}
+ if(a==="voice"){
+   p.voice=w.settings.voice!=="Disabled"&&typeof v==="string"&&/^asvoice-[a-f0-9-]{36}$/.test(v)?v:null
+   sync();return true
+ }
  if(a==='watch'&&p.spectator&&q&&!q.spectator){p.target=v;sync();return true}
  if(p.spectator&&!bay&&w.phase!=='end')return true
  if(a==='rematch'&&w.phase==='end'){
@@ -156,8 +180,9 @@ function watchNext(){let a=s.players.filter(p=>!p.spectator);if(a.length)send("w
 
 // Reliable channels carry movement deltas between full keyframes.
 function transmit(c,m){
+ m.serial=c.serial=(c.serial||0)+1
  if(!m.recovery&&m.phase==="play"&&m.now-c.fullAt<1000&&c.phase==="play"&&!m.monitor&&!c.monitor){
-  let delta={now:m.now,delta:true,players:m.players}
+  let delta={now:m.now,delta:true,serial:m.serial,flight:m.flight,players:m.players}
   for(let k of Object.keys(m)){
    if(["now","players","recovery"].includes(k))continue
    if(JSON.stringify(c.base[k])!==JSON.stringify(m[k]))delta[k]=m[k]

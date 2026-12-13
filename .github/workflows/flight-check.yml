@@ -1,0 +1,26 @@
+name: Flight check
+on:
+  push:
+    branches: [v03-flight-check]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [desktop, touch]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node rules.cjs && node integration.cjs
+      - run: npm install --no-save --ignore-scripts playwright-core@1.51.1
+      - run: |
+          python3 -m http.server 8111 --bind 127.0.0.1 &
+          node flight-check.cjs
+        env:
+          DEVICE: ${{ matrix.device }}
