@@ -1,4 +1,4 @@
-const prefs={music:.6,effects:.85,fps:60,quality:"High",motion:"Full",scale:1,debug:"Off",colors:"Standard",sensitivity:1,stick:4,buttons:3,locale:"English",bind:"wasdeqrm",...JSON.parse(localStorage.asOptions||"{}")}
+const prefs={controller:"Off",music:.6,effects:.85,fps:60,quality:"High",motion:"Full",scale:1,debug:"Off",colors:"Standard",sensitivity:1,stick:4,buttons:3,locale:"English",bind:"wasdeqrm",...JSON.parse(localStorage.asOptions||"{}")}
 const fresh={games:0,wins:0,crew:0,impostor:0,tasks:0,kills:0,votes:0,seconds:0}
 let stats={...fresh,...JSON.parse(localStorage.asStats||"{}")},meetingDone=0,frames=0,hz=0,lastFrame=0,lastSample=0,gamepadMove=[0,0],pressed=[],previousPhase="",alarmTime=0
 function observe(changed){
@@ -15,9 +15,9 @@ function observe(changed){
 }
 function keyMap(k){const i=prefs.bind.indexOf(k);return i<0?k:'wasdeqrm'[i]}
 function settings(){
- const fields={quality:['Low','Balanced','High'],fps:[30,60,90,120,144,0],debug:['Off','FPS','Network'],motion:['Full','Reduced'],colors:['Standard','Numbered'],locale:['English','Español']}
+ const fields={controller:["Off","On"],quality:['Low','Balanced','High'],fps:[30,60,90,120,144,0],debug:['Off','FPS','Network'],motion:['Full','Reduced'],colors:['Standard','Numbered'],locale:['English','Español']}
  const ranges={music:[0,1,.05],effects:[0,1,.05],scale:[.8,1.25,.05],sensitivity:[.5,2,.1],stick:[1,28,1],buttons:[1,25,1]}
- const names={quality:'Graphics',fps:'Frame limit',debug:'Overlay',motion:'Motion',colors:'Pilot colors',locale:'Menu language',music:'Music',effects:'Effects',scale:'UI scale',sensitivity:'Joystick',stick:'Stick inset',buttons:'Action inset'}
+ const names={controller:"Controller",quality:'Graphics',fps:'Frame limit',debug:'Overlay',motion:'Motion',colors:'Pilot colors',locale:'Menu language',music:'Music',effects:'Effects',scale:'UI scale',sensitivity:'Joystick',stick:'Stick inset',buttons:'Action inset'}
  pop("Options",Object.entries(fields).map(([k,a])=>'<label>'+names[k]+'<select onchange="pref(\''+k+'\',this.value)">'+a.map(t=>'<option value="'+t+'" '+(prefs[k]==t?'selected':'')+'>'+(t||"Unlimited")+'</option>').join('')+'</select></label>').join('')+Object.entries(ranges).map(([k,[a,b,c]])=>'<label>'+names[k]+'<input style="width:55%" type=range min="'+a+'" max="'+b+'" step="'+c+'" value="'+prefs[k]+'" oninput="pref(\''+k+'\',+this.value)"></label>').join('')+'<p>Up, left, down, right, use, kill, report, map</p><input id=bind maxlength=8 value="'+esc(prefs.bind)+'" onchange="rebind(this)"><p>Controller · left stick to walk, A to use, B to eliminate, X to report, Y for map.</p>'+btn("Pilot record","record()","mint")+closeBtn)
 }
 function rebind(el){
@@ -69,9 +69,26 @@ function frameBudget(ms){
  return true
 }
 setInterval(()=>{
- if(!s||!['play','lobby'].includes(view))return
- let pad=navigator.getGamepads?.()[0]
+ if(prefs.controller!=="On"){gamepadMove=[0,0];return}
+ let pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean)
  if(!pad){gamepadMove=[0,0];return}
+ if(modal.open||!s||!['play','lobby'].includes(view)){
+  gamepadMove=[0,0]
+  let nodes=[...(modal.open?modal:document).querySelectorAll('button,input,select')].filter(x=>x.offsetWidth&&!x.disabled)
+  let el=document.activeElement,index=nodes.indexOf(el)
+  for(let i of [0,1,12,13,14,15]){
+   let down=pad.buttons[i]?.pressed
+   if(down&&!pressed[i]){
+    if(i===0&&index>=0)el.click()
+    else if(i===1&&modal.open)modal.close()
+    else if(i>=14&&el.tagName==='SELECT'){el.selectedIndex=Math.max(0,Math.min(el.length-1,el.selectedIndex+(i===14?-1:1)));el.dispatchEvent(new Event('change'))}
+    else if(i>=14&&el.type==='range'){i===14?el.stepDown():el.stepUp();el.dispatchEvent(new Event('input'))}
+    else nodes[(nodes.length+(index<0?0:index+(i===12||i===14?-1:1)))%nodes.length]?.focus()
+   }
+   pressed[i]=down
+  }
+  return
+ }
  gamepadMove=[0,1].map(i=>Math.abs(pad.axes[i])>.18?pad.axes[i]:0)
  for(let i=0;i<4;i++){
  const down=pad.buttons[i]?.pressed
@@ -80,3 +97,4 @@ setInterval(()=>{
  }
 },50)
 setInterval(()=>{if(view==='play'&&!player.spectator)stats.seconds++},1000)
+

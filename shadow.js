@@ -32,7 +32,7 @@ function enrich(m,p){
  if(w.phase==='meeting'&&w.settings.anonymous==='No')m.ballots=w.players.map(q=>q.vote)
  if(w.phase==='play'&&w.alarm!==5&&inRoom(p,9)&&!p.dead){
  const crew=w.players.filter(q=>!q.spectator&&!q.inside&&!q.offline&&!cloaked(q))
- m.monitor={logs:w.logs,vitals:w.players.filter(q=>!q.spectator).map(q=>[q.name,q.dead,q.color,q.id]),counts:rooms.map((_,i)=>crew.filter(q=>!q.dead&&inRoom(q,i)).length),cameras:crew.filter(q=>!q.dead&&[1,4,6,10].some(i=>inRoom(q,i))).map(q=>({name:q.name,color:q.color,x:q.x,y:q.y,skin:q.skin,hat:q.hat,pet:q.pet,face:q.face,walk:q.walk}))}
+ m.monitor={bodies:w.bodies.filter(b=>[1,4,6,10].some(i=>inRoom(b,i))),logs:w.logs,vitals:w.players.filter(q=>!q.spectator).map(q=>[q.name,q.dead,q.color,q.id]),counts:rooms.map((_,i)=>crew.filter(q=>!q.dead&&inRoom(q,i)).length),cameras:crew.filter(q=>!q.dead&&[1,4,6,10].some(i=>inRoom(q,i))).map(q=>({name:q.name,color:q.color,x:q.x,y:q.y,skin:q.skin,hat:q.hat,pet:q.pet,face:q.face,walk:q.walk}))}
  }
  if(p.spectator){let q=w.players.find(q=>q.id===p.target&&!q.spectator)||w.players.find(q=>!q.spectator)
  if(q)Object.assign(m.players.find(a=>a.id===p.id),{x:q.x,y:q.y,inside:true})}
